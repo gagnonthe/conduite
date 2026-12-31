@@ -27,84 +27,102 @@
     touch-action: none; position: fixed; inset: 0; width: 100%; }
   #scene { position: fixed; inset: 0; }
   #scene canvas { display: block; touch-action: none; }
-  .panel { position: fixed; background: #faf5e6; border: 3px solid #16130e; box-shadow: 5px 5px 0 #16130e; color: #16130e; }
-  #title { top: calc(10px + var(--sat)); left: calc(10px + var(--sal)); padding: 7px 12px; z-index: 5; }
-  #title h1 { font-size: 19px; letter-spacing: .02em; }
-  #title p { font-size: 12.5px; font-style: italic; }
-  #status { top: calc(10px + var(--sat)); right: calc(10px + var(--sar)); padding: 7px 11px;
-    font-size: 13.5px; text-align: right; z-index: 5; max-width: 46vw; }
-  #status .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%;
-    border: 2px solid #16130e; vertical-align: -1px; margin-right: 5px; }
-  #speedo { right: calc(12px + var(--sar)); bottom: calc(196px + var(--sab)); padding: 4px 12px; text-align: center; z-index: 5; }
-  #speedo b { font-size: 30px; }
-  #speedo span { font-size: 12px; }
-  #minimap { left: calc(12px + var(--sal)); bottom: calc(196px + var(--sab)); padding: 3px; z-index: 5; }
-  #minimap canvas { display: block; width: 118px; height: 118px; }
+  .panel { position: fixed; background: #faf5e6; border: clamp(2px,.45vmin,3px) solid #16130e;
+    box-shadow: clamp(2px,.7vmin,5px) clamp(2px,.7vmin,5px) 0 #16130e; color: #16130e; }
+  :root { --pad: clamp(6px,1.6vmin,14px); --joy: clamp(104px,34vmin,172px);
+    --btn: clamp(52px,15vmin,84px); --hud-font: clamp(10px,2.6vmin,14px); }
+  #title { top: calc(var(--pad) + var(--sat)); left: calc(var(--pad) + var(--sal));
+    padding: clamp(3px,1vmin,7px) clamp(6px,1.8vmin,12px); z-index: 5; max-width: 34vw; }
+  #title h1 { font-size: clamp(13px,3.6vmin,20px); letter-spacing: .02em; white-space: nowrap; }
+  #title p { font-size: clamp(10px,2.4vmin,12.5px); font-style: italic; }
+  #status { top: calc(var(--pad) + var(--sat)); right: calc(var(--pad) + var(--sar));
+    padding: clamp(3px,1vmin,7px) clamp(6px,1.6vmin,11px); font-size: var(--hud-font);
+    text-align: right; z-index: 5; max-width: 44vw; }
+  #status .dot { display: inline-block; width: .72em; height: .72em; border-radius: 50%;
+    border: 2px solid #16130e; vertical-align: -1px; margin-right: .35em; }
+  #minimap { left: calc(var(--pad) + var(--sal)); top: calc(var(--pad) + var(--sat) + clamp(34px,9vmin,58px));
+    padding: 3px; z-index: 5; }
+  #minimap canvas { display: block; width: clamp(58px,19vmin,118px); height: clamp(58px,19vmin,118px); }
+  #speedo { right: calc(var(--pad) + var(--sar)); bottom: calc(var(--pad) + var(--sab) + var(--btn) * 2.25);
+    padding: clamp(2px,.7vmin,4px) clamp(7px,2vmin,12px); text-align: center; z-index: 5; }
+  #speedo b { font-size: clamp(18px,5.4vmin,30px); }
+  #speedo span { font-size: clamp(9px,2.2vmin,12px); }
   button { font: inherit; font-weight: bold; background: #e8b04b; color: #16130e;
     border: 2px solid #16130e; box-shadow: 3px 3px 0 #16130e; padding: 8px 14px; cursor: pointer;
     touch-action: none; }
   button:active, button.active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #16130e; filter: brightness(1.12); }
-  #repair { position: fixed; left: calc(12px + var(--sal)); top: calc(104px + var(--sat)); display: none; z-index: 6; }
+  #repair { position: fixed; left: calc(var(--pad) + var(--sal));
+    top: calc(var(--pad) + var(--sat) + clamp(100px,30vmin,184px)); display: none; z-index: 6;
+    font-size: var(--hud-font); padding: clamp(4px,1.2vmin,8px) clamp(7px,2vmin,12px); }
 
-  /* Contrôles tactiles : gros boutons pouces, multi-touch. */
-  .touch { position: fixed; bottom: calc(14px + var(--sab)); display: none; gap: 12px; z-index: 8; }
-  .touch button { border-radius: 50%; touch-action: none; padding: 0; }
-  #touch-left { left: calc(14px + var(--sal)); align-items: flex-end; }
-  #touch-left button { width: 88px; height: 88px; font-size: 30px; background: #faf5e6; }
-  #touch-right { right: calc(14px + var(--sar)); align-items: flex-end; }
-  #btn-gas { width: 92px; height: 128px; border-radius: 26px; font-size: 19px; background: #7a9e4b; color: #faf5e6; }
-  #btn-brake { width: 84px; height: 104px; border-radius: 24px; font-size: 17px; background: #c9553e; color: #faf5e6; }
-  #btn-horn { width: 64px; height: 64px; font-size: 13px; align-self: flex-start; }
+  /* Joystick analogique tactile, bas-gauche. */
+  #joystick { position: fixed; left: calc(var(--pad) + var(--sal)); bottom: calc(var(--pad) + var(--sab));
+    width: var(--joy); height: var(--joy); border-radius: 50%; z-index: 8; display: none;
+    background: rgba(250,245,230,.32); border: clamp(2px,.5vmin,3px) solid rgba(22,19,14,.75);
+    box-shadow: inset 0 0 0 clamp(4px,1.2vmin,8px) rgba(250,245,230,.22); touch-action: none; }
+  #joystick::before, #joystick::after { content: ""; position: absolute; background: rgba(22,19,14,.28); }
+  #joystick::before { left: 50%; top: 8%; width: 2px; height: 84%; }
+  #joystick::after { top: 50%; left: 8%; height: 2px; width: 84%; }
+  #joy-knob { position: absolute; left: 50%; top: 50%; width: 42%; height: 42%; border-radius: 50%;
+    transform: translate(-50%,-50%); background: #faf5e6; border: clamp(2px,.5vmin,3px) solid #16130e;
+    box-shadow: clamp(2px,.6vmin,4px) clamp(2px,.6vmin,4px) 0 rgba(22,19,14,.75);
+    display: flex; align-items: center; justify-content: center; font-size: clamp(15px,4.2vmin,24px);
+    color: #16130e; pointer-events: none; z-index: 1; }
+  #joystick.active { background: rgba(250,245,230,.48); }
+  .touch { position: fixed; right: calc(var(--pad) + var(--sar)); bottom: calc(var(--pad) + var(--sab));
+    display: none; flex-direction: column; gap: clamp(6px,1.8vmin,12px); z-index: 8; align-items: flex-end; }
+  .touch button { border-radius: 50%; touch-action: none; padding: 0; width: var(--btn); height: var(--btn);
+    font-size: clamp(11px,2.9vmin,16px); }
+  #btn-brake { background: #c9553e; color: #faf5e6; width: calc(var(--btn) * 1.08); height: calc(var(--btn) * 1.08); }
+  #btn-horn { background: #e8b04b; width: calc(var(--btn) * .86); height: calc(var(--btn) * .86); }
 
-  /* Panneau d'instructions à Muse, au centre bas, entre les pouces. */
-  #instruct { left: 50%; transform: translateX(-50%);
-    bottom: calc(14px + var(--sab) + var(--kb)); z-index: 9;
-    width: min(520px, calc(100vw - 430px)); min-width: 300px; padding: 7px; }
-  #quick { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px;
+  /* Instructions : bouton + statut miniature, panneau repliable au centre. */
+  #instruct-toggle { position: fixed; left: calc(50% + (var(--joy) - var(--btn)) / 2); transform: translateX(-50%);
+    bottom: calc(var(--pad) + var(--sab)); z-index: 10; border-radius: 999px;
+    font-size: clamp(12px,3.2vmin,16px); padding: clamp(7px,2vmin,11px) clamp(12px,3.4vmin,20px);
+    max-width: calc(100vw - var(--joy) - var(--btn) - var(--pad) * 4); white-space: nowrap; }
+  #instruct-toggle:active { transform: translateX(-50%) translate(2px,2px); }
+  #instruct-mini { position: fixed; left: calc(50% + (var(--joy) - var(--btn)) / 2); transform: translateX(-50%);
+    bottom: calc(var(--pad) + var(--sab) + clamp(42px,11vmin,62px)); z-index: 9;
+    max-width: calc(100vw - var(--joy) - var(--btn) - var(--pad) * 4);
+    padding: clamp(2px,.8vmin,5px) clamp(7px,2vmin,11px); font-size: clamp(10px,2.5vmin,13px);
+    font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none; }
+  #instruct { left: calc(50% + (var(--joy) - var(--btn)) / 2); transform: translateX(-50%); display: none;
+    bottom: calc(var(--pad) + var(--sab) + var(--kb) + clamp(46px,12vmin,68px)); z-index: 11;
+    width: min(520px, calc(100vw - var(--joy) - var(--btn) - var(--pad) * 4)); padding: clamp(5px,1.4vmin,8px); }
+  #instruct.open { display: block; }
+  #quick { display: flex; gap: clamp(4px,1.2vmin,7px); overflow-x: auto; padding-bottom: clamp(4px,1.2vmin,7px);
     touch-action: pan-x; scrollbar-width: none; }
   #quick::-webkit-scrollbar { display: none; }
-  #quick button { flex: 0 0 auto; padding: 7px 11px; font-size: 13.5px; border-radius: 999px;
-    background: #1d3557; color: #faf5e6; touch-action: pan-x; }
-  #instruct-form { display: flex; gap: 7px; }
-  #instruct-text { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 9px 10px;
+  #quick button { flex: 0 0 auto; padding: clamp(5px,1.5vmin,8px) clamp(8px,2.4vmin,12px);
+    font-size: clamp(11px,2.9vmin,14px); border-radius: 999px; background: #1d3557; color: #faf5e6; touch-action: pan-x; }
+  #instruct-form { display: flex; gap: clamp(4px,1.2vmin,7px); }
+  #instruct-text { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: clamp(6px,1.8vmin,9px) 10px;
     border: 2px solid #16130e; background: #fffdf4; color: #16130e;
     -webkit-user-select: text; user-select: text; touch-action: auto; }
-  #instruct-status { font-size: 12.5px; font-style: italic; padding-top: 5px; min-height: 15px;
+  #instruct-form button { font-size: clamp(12px,3vmin,15px); padding: clamp(6px,1.8vmin,9px) clamp(9px,2.6vmin,14px); }
+  #instruct-status { font-size: clamp(10px,2.5vmin,12.5px); font-style: italic; padding-top: 5px; min-height: 15px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-  /* Invite paysage en portrait, non bloquante. */
-  #rotate { position: fixed; top: calc(64px + var(--sat)); left: 50%; transform: translateX(-50%);
-    z-index: 7; display: none; padding: 8px 14px; font-size: 14.5px; text-align: center; }
-  #rotate button { margin-left: 8px; padding: 2px 9px; font-size: 13px; }
-
-  @media (pointer: coarse) { .touch { display: flex; } }
-
-  /* iPhone paysage et petits écrans : HUD compact, route dégagée. */
-  @media (max-height: 500px), (max-width: 900px) {
-    #title { padding: 4px 9px; } #title h1 { font-size: 15px; } #title p { display: none; }
-    #status { font-size: 11.5px; padding: 4px 8px; max-width: 40vw; }
-    #speedo { bottom: calc(150px + var(--sab)); padding: 2px 9px; }
-    #speedo b { font-size: 22px; }
-    #minimap { bottom: calc(150px + var(--sab)); }
-    #minimap canvas { width: 82px; height: 82px; }
-    #repair { top: calc(56px + var(--sat)); font-size: 13px; padding: 6px 10px; }
-    #touch-left button { width: 76px; height: 76px; font-size: 26px; }
-    #btn-gas { width: 80px; height: 108px; font-size: 17px; }
-    #btn-brake { width: 74px; height: 90px; font-size: 15px; }
-    #btn-horn { width: 56px; height: 56px; font-size: 12px; }
-    #instruct { width: min(430px, calc(100vw - 368px)); min-width: 250px; padding: 6px; }
-    #quick button { font-size: 12.5px; padding: 6px 10px; }
-    #instruct-text { padding: 7px 9px; }
-  }
-  /* Portrait téléphone : contrôles en bas, instructions au-dessus, rien ne se chevauche. */
+  #rotate { position: fixed; top: calc(var(--pad) + var(--sat) + clamp(40px,10vmin,62px)); left: 50%;
+    transform: translateX(-50%); z-index: 7; display: none; padding: clamp(5px,1.6vmin,9px) clamp(9px,2.6vmin,15px);
+    font-size: clamp(12px,3.2vmin,15px); text-align: center; max-width: calc(100vw - var(--pad) * 2); }
+  #rotate button { margin-left: 8px; padding: 2px 9px; font-size: .9em; }
+  @media (pointer: coarse) { #joystick { display: block; } .touch { display: flex; } }
+  @media (max-height: 500px), (max-width: 900px) { #title p { display: none; } }
   @media (orientation: portrait) and (pointer: coarse) {
-    #rotate { display: block; }
-    #rotate.dismissed { display: none; }
-    #minimap { bottom: calc(238px + var(--sab)); }
-    #speedo { bottom: calc(238px + var(--sab)); }
-    #instruct { width: calc(100vw - 24px); min-width: 0;
-      bottom: calc(132px + var(--sab) + var(--kb)); }
-    #title p { display: none; }
+    #rotate { display: block; } #rotate.dismissed { display: none; }
+    #instruct { width: calc(100vw - var(--pad) * 2); left: 50%;
+      bottom: calc(var(--pad) + var(--sab) + var(--kb) + var(--joy) + clamp(48px,13vmin,70px)); }
+    #instruct-mini { bottom: calc(var(--pad) + var(--sab) + var(--joy) + clamp(48px,13vmin,70px)); }
+    #instruct-mini, #instruct-toggle { max-width: calc(100vw - var(--joy) - var(--btn) - var(--pad) * 4); }
+    #speedo { bottom: calc(var(--pad) + var(--sab) + var(--btn) * 2.25); }
+  }
+  /* Desktop clavier : panneau centré sans réserver la place du joystick. */
+  @media (pointer: fine) {
+    #instruct { width: min(540px, calc(100vw - 32px)); left: 50%; }
+    #instruct-mini, #instruct-toggle { left: 50%; }
+    #instruct-mini, #instruct-toggle { max-width: calc(100vw - 32px); }
+    #speedo { bottom: calc(var(--pad) + var(--sab)); }
   }
 </style>
 </head>
@@ -121,15 +139,13 @@
 <div class="panel" id="speedo"><b id="kmh">0</b> <span>km/h</span></div>
 <div class="panel" id="minimap"><canvas id="map" width="132" height="132"></canvas></div>
 
-<div class="touch" id="touch-left">
-  <button id="btn-left" aria-label="Tourner à gauche">◀</button>
-  <button id="btn-right" aria-label="Tourner à droite">▶</button>
-</div>
+<div id="joystick" aria-label="Joystick : direction, gaz et frein"><div id="joy-knob">✥</div></div>
 <div class="touch" id="touch-right">
   <button id="btn-horn">Klaxon</button>
   <button id="btn-brake">Frein</button>
-  <button id="btn-gas">Gaz</button>
 </div>
+<button id="instruct-toggle" type="button" aria-expanded="false">Parler à Muse</button>
+<div class="panel" id="instruct-mini"></div>
 
 <div class="panel" id="instruct">
   <div id="quick">
@@ -165,7 +181,8 @@ join();
 const keys = {};
 addEventListener('keydown', (e) => { if (e.target.tagName !== 'INPUT') keys[e.code] = true; });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
-const touch = { left: false, right: false, gas: false, brake: false };
+const touch = { brake: false };
+const joy = { steer: 0, throttle: 0, pointerId: null };
 function bindTouch(id, prop) {
   const el = document.getElementById(id);
   const pointers = new Set();
@@ -184,8 +201,47 @@ function bindTouch(id, prop) {
   el.addEventListener('lostpointercapture', off);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
-bindTouch('btn-left', 'left'); bindTouch('btn-right', 'right');
-bindTouch('btn-gas', 'gas'); bindTouch('btn-brake', 'brake');
+bindTouch('btn-brake', 'brake');
+// Joystick analogique : horizontal = direction, vertical = gaz/frein.
+(() => {
+  const base = document.getElementById('joystick');
+  const knob = document.getElementById('joy-knob');
+  const DEAD = 0.12;
+  function setKnob(x, y) {
+    knob.style.transform = 'translate(calc(-50% + ' + x + 'px), calc(-50% + ' + y + 'px))';
+  }
+  function update(e) {
+    const r = base.getBoundingClientRect();
+    const radius = r.width / 2;
+    let dx = (e.clientX - (r.left + radius)) / radius;
+    let dy = (e.clientY - (r.top + radius)) / radius;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) { dx /= len; dy /= len; }
+    setKnob(dx * radius * 0.58, dy * radius * 0.58);
+    const mag = Math.min(1, Math.hypot(dx, dy));
+    if (mag < DEAD) { joy.steer = 0; joy.throttle = 0; return; }
+    const scaled = (mag - DEAD) / (1 - DEAD);
+    joy.steer = Math.max(-1, Math.min(1, dx / mag * scaled));
+    joy.throttle = Math.max(-1, Math.min(1, -dy / mag * scaled));
+  }
+  function release(e) {
+    if (joy.pointerId !== e.pointerId) return;
+    joy.pointerId = null; joy.steer = 0; joy.throttle = 0;
+    base.classList.remove('active'); setKnob(0, 0);
+  }
+  base.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (joy.pointerId !== null) return;
+    joy.pointerId = e.pointerId;
+    try { base.setPointerCapture(e.pointerId); } catch (err) { /* tant pis */ }
+    base.classList.add('active'); update(e);
+  });
+  base.addEventListener('pointermove', (e) => { if (joy.pointerId === e.pointerId) { e.preventDefault(); update(e); } });
+  base.addEventListener('pointerup', release);
+  base.addEventListener('pointercancel', release);
+  base.addEventListener('lostpointercapture', release);
+  base.addEventListener('contextmenu', (e) => e.preventDefault());
+})();
 
 let hornQueued = false;
 function queueHorn() { hornQueued = true; playHorn(520); }
@@ -210,9 +266,23 @@ async function sendInstruction(text) {
 const STATUS_LABEL = { envoyee: 'envoyée, en attente de Muse', recue: 'Muse a reçu, il s\'en occupe', faite: 'fait' };
 function renderInstructionStatus() {
   const el = document.getElementById('instruct-status');
-  if (!lastInstruction) { el.textContent = ''; return; }
-  el.textContent = '« ' + lastInstruction.text + ' » : ' + (STATUS_LABEL[lastInstruction.status] || lastInstruction.status);
+  const mini = document.getElementById('instruct-mini');
+  if (!lastInstruction) { el.textContent = ''; mini.style.display = 'none'; return; }
+  const label = '« ' + lastInstruction.text + ' » : ' + (STATUS_LABEL[lastInstruction.status] || lastInstruction.status);
+  el.textContent = label;
+  mini.textContent = label;
+  mini.style.display = document.getElementById('instruct').classList.contains('open') ? 'none' : 'block';
 }
+const instructPanel = document.getElementById('instruct');
+const instructToggle = document.getElementById('instruct-toggle');
+function setInstructOpen(open) {
+  instructPanel.classList.toggle('open', open);
+  instructToggle.setAttribute('aria-expanded', String(open));
+  instructToggle.textContent = open ? 'Fermer' : 'Parler à Muse';
+  renderInstructionStatus();
+}
+instructToggle.addEventListener('click', () => setInstructOpen(!instructPanel.classList.contains('open')));
+if (innerWidth > 900 && innerHeight > 500) setInstructOpen(true); // grand écran : ouvert, petit : fermé
 document.getElementById('instruct-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const input = document.getElementById('instruct-text');
@@ -249,11 +319,16 @@ if (window.visualViewport) {
 }
 
 function currentInput() {
-  const left = keys.ArrowLeft || keys.KeyA || keys.KeyQ || touch.left;
-  const right = keys.ArrowRight || keys.KeyD || touch.right;
-  const gas = keys.ArrowUp || keys.KeyW || keys.KeyZ || touch.gas;
-  const brake = keys.ArrowDown || keys.KeyS || touch.brake;
-  return { steer: (right ? 1 : 0) - (left ? 1 : 0), throttle: (gas ? 1 : 0) - (brake ? 1 : 0) };
+  const left = keys.ArrowLeft || keys.KeyA || keys.KeyQ;
+  const right = keys.ArrowRight || keys.KeyD;
+  const gas = keys.ArrowUp || keys.KeyW || keys.KeyZ;
+  const brake = keys.ArrowDown || keys.KeyS;
+  let steer = (right ? 1 : 0) - (left ? 1 : 0);
+  let throttle = (gas ? 1 : 0) - (brake ? 1 : 0);
+  if (steer === 0) steer = joy.steer;
+  if (throttle === 0) throttle = joy.throttle;
+  if (touch.brake) throttle = -1; // frein fort, prioritaire sur le joystick
+  return { steer, throttle };
 }
 setInterval(async () => {
   if (role !== 'lucas') { join(); return; }
