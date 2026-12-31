@@ -24,11 +24,22 @@ Lucas bouge.
 ## Lucas
 
 - Clavier : flèches ou ZQSD/WASD, `H` pour klaxonner.
-- iPhone/iPad : gros boutons pouces multi-touch (direction à gauche,
-  Gaz/Frein/Klaxon à droite), HUD compact, caméra et qualité adaptées au
-  petit écran (dégradation automatique si les fps baissent). Paysage
-  recommandé sur iPhone ; ajoutable à l'écran d'accueil en plein écran
-  (manifest + icône servis depuis `public/`).
+- iPhone/iPad : conduite facile façon Roblox, multi-touch. Par défaut un
+  vrai volant en bas à gauche qu'on tourne au doigt (±120°, retour
+  progressif au centre) et des pédales verticales Gaz / Frein-Marche
+  arrière à droite, plus Klaxon. Bouton « Volant / Joystick » en haut au
+  centre pour basculer sur l'ancien joystick analogique ; choix mémorisé
+  dans le navigateur. Physique adoucie : direction moins nerveuse,
+  adhérence tolérante, accélération douce, vitesse max ~63 km/h.
+  HUD compact, qualité adaptée au petit écran (dégradation automatique
+  si les fps baissent). Paysage recommandé sur iPhone ; ajoutable à
+  l'écran d'accueil en plein écran (manifest + icône servis depuis
+  `public/`).
+- Caméra : glisser sur la scène pour orbiter (sens demandé par Lucas :
+  glisser vers la droite tourne la vue vers la droite, glisser vers le
+  haut regarde vers le haut), pincement pour zoomer, bouton « Caméra »
+  ou double-tap pour recentrer, retour automatique derrière la voiture
+  quand on roule sans toucher la caméra.
 - Panneau « Dis à Muse quoi faire » en bas au centre : champ libre +
   boutons rapides (Suis-moi, Viens vers moi, Fais un tour, Arrête-toi,
   Klaxonne). L'instruction s'affiche en bulle au-dessus de sa voiture et

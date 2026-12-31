@@ -93,7 +93,7 @@ function timeOfDay() {
   const elapsed = (Date.now() - worldClock.startedAt) / 1000;
   return (worldClock.startHour + elapsed / DAY_LENGTH_S * 24) % 24;
 }
-function gripFactor() { return 1 - weather.rain * 0.38; } // pluie = ~38 % d'adhérence en moins
+function gripFactor() { return 1 - weather.rain * 0.25; } // pluie = ~25 % d'adhérence en moins (conduite facile façon Roblox)
 function stepWeather(dt) {
   const t = Date.now();
   if (t > weather.until) {
@@ -304,25 +304,25 @@ const now = () => Date.now();
 // marche arrière limitée. Direction : modèle bicyclette (empattement +
 // angle de braquage), braquage max réduit à haute vitesse pour l'adhérence,
 // commandes lissées (inertie moteur et volant) pour éviter les à-coups.
-const MAX_SPEED = 21;          // ~76 km/h
-const MAX_REVERSE = -5.5;      // ~20 km/h en marche arrière
-const ENGINE_FORCE = 10.5;     // accélération max à basse vitesse (m/s²)
-const BRAKE_FORCE = 8.5;       // décélération de freinage (m/s², ~0,9 g avec la traînée)
+const MAX_SPEED = 17.5;        // ~63 km/h, raisonnable en ville
+const MAX_REVERSE = -4.5;      // ~16 km/h en marche arrière
+const ENGINE_FORCE = 7.2;      // accélération douce au démarrage (m/s²)
+const BRAKE_FORCE = 9.5;       // freinage efficace et prévisible (m/s²)
 const WHEELBASE = 2.7;         // empattement (m)
 function stepCar(car, dt) {
   // Lissage des commandes : le moteur et le volant ne répondent pas instantanément.
-  const throttleRate = car.throttle > car.throttleSmooth ? 3.2 : 5.5;
+  const throttleRate = car.throttle > car.throttleSmooth ? 2.1 : 6.0; // gaz progressif, relâcher net
   car.throttleSmooth += clamp(car.throttle - car.throttleSmooth, -throttleRate * dt, throttleRate * dt);
   const t = car.throttleSmooth;
   const v = car.speed;
   let a = 0;
   if (t > 0) {
     // Couple moteur : fort au départ, s'essouffle vers la vitesse max.
-    const falloff = clamp(1 - Math.max(0, v) / (MAX_SPEED * 1.6), 0.12, 1);
+    const falloff = clamp(1 - Math.max(0, v) / (MAX_SPEED * 1.35), 0.15, 1);
     a += ENGINE_FORCE * t * falloff * (0.72 + gripFactor() * 0.28);
   } else if (t < 0) {
-    if (v > 0.4) a += BRAKE_FORCE * t * gripFactor();                       // freinage
-    else a += ENGINE_FORCE * 0.55 * t * clamp(1 - Math.abs(v) / 9, 0.25, 1); // marche arrière
+    if (v > 0.4) a += BRAKE_FORCE * t * (0.75 + gripFactor() * 0.25);      // freinage, peu sensible à la pluie
+    else a += ENGINE_FORCE * 0.42 * t * clamp(1 - Math.abs(v) / 8, 0.3, 1); // marche arrière douce, enclenchée à l'arrêt en maintenant frein
   }
   // Traînée aéro (quadratique) + roulement (linéaire) + frein moteur au lever de pied.
   a -= 0.008 * v * Math.abs(v) + 0.08 * v;
@@ -333,15 +333,19 @@ function stepCar(car, dt) {
   car.speed = clamp(car.speed, MAX_REVERSE, MAX_SPEED);
 
   // Direction : angle de braquage progressif, réduit avec la vitesse (adhérence).
-  const maxSteer = 0.62 / (1 + Math.abs(car.speed) * 0.055); // ~35° à l'arrêt, ~14° à fond
+  const maxSteer = 0.52 / (1 + Math.abs(car.speed) * 0.075); // ~30° à l'arrêt, ~17° à 36 km/h, ~13° à fond : moins nerveux
   const targetAngle = car.steer * maxSteer;
-  const steerRate = 4.2; // rad/s de rotation du volant ramené aux roues
+  // Braquage progressif, retour au centre un peu plus vif (naturel, sans à-coup).
+  const steerRate = Math.abs(targetAngle) < Math.abs(car.steerAngle) ? 3.4 : 2.6;
   car.steerAngle += clamp(targetAngle - car.steerAngle, -steerRate * dt, steerRate * dt);
   if (Math.abs(car.speed) > 0.03) {
     // Modèle bicyclette : yaw = v / empattement * tan(angle), borné par l'adhérence latérale.
     let yawRate = (car.speed / WHEELBASE) * Math.tan(car.steerAngle);
-    const maxYaw = 7.5 * gripFactor() / Math.max(2.5, Math.abs(car.speed)); // adhérence latérale, réduite sous la pluie
+    const maxYaw = 6.2 * (0.7 + gripFactor() * 0.3) / Math.max(3, Math.abs(car.speed)); // adhérence latérale tolérante : pas de tête-à-queue
     yawRate = clamp(yawRate, -maxYaw, maxYaw);
+    // Assistance discrète façon Roblox : à basse vitesse et petit braquage,
+    // la trajectoire se stabilise au lieu de zigzaguer.
+    if (Math.abs(car.speed) < 6 && Math.abs(car.steer) < 0.25) yawRate *= 0.55;
     car.heading += yawRate * dt;
   }
   car.x += Math.sin(car.heading) * car.speed * dt;
