@@ -60,3 +60,39 @@ la cible, envoyer `/api/muse-drive` pour 600–1000 ms, relire l'état, ajuster.
   freinage, son moteur et vent WebAudio liés à la vitesse, caméra de
   poursuite avec retard et FOV dynamique, mini-carte, compteur,
   synchronisation par polling à 10 Hz avec interpolation côté client.
+
+## Monde vivant (réalisme façon GTA VI, à notre échelle)
+
+- **Cycle jour accéléré** (4 min) : soleil qui bouge, matin, midi, coucher
+  de soleil chaud, crépuscule ; lampadaires, fenêtres émissives et phares
+  (faisceaux) ressortent quand la lumière baisse.
+- **Météo dynamique partagée** : clair → nuageux → pluie → nuageux → clair.
+  Gouttes visibles, brouillard épaissi, flaques réfléchissantes, asphalte
+  mouillé, et **adhérence réduite côté serveur** sous la pluie (freinage et
+  virage). État dans `/api/state` : `weather {condition, rain, grip,
+  timeOfDay}`.
+- **Circulation** : 7 voitures PNJ sur les routes en croix, voie de droite,
+  ralentissement/arrêt si un véhicule est devant, demi-tour aux bouts,
+  collisions douces avec les joueurs. Positions dans `traffic`.
+- **Piétons** : 8 personnages stylisés sur trottoirs et passages piétons,
+  écart et sursaut si une voiture approche vite ; si Lucas (ou Muse)
+  klaxonne près d'eux, l'un sort son téléphone pour filmer, bulle à l'appui.
+  Positions dans `pedestrians` (`filming`, `bubble`).
+- **Faune** : oiseaux en formation en V le jour, un chien qui trotte sur un
+  trottoir (`dog` dans l'état).
+- **Dégâts et saleté** : impacts contre bâtiments, plots, voitures PNJ et
+  entre joueurs (`damage`, `dirt` par voiture dans l'état), bosses et
+  saleté visibles sur la carrosserie, fumée si dégâts élevés, moteur bridé
+  au-delà de 70 % de dégâts. **Garage** dans le coin sud-ouest (zone jaune
+  marquée, `garage` dans l'état) : s'arrêter dedans répare et nettoie
+  progressivement, ou bouton « Réparer au garage » / `POST /api/repair`
+  (Lucas) et `repair: true` dans `muse-drive` (Muse, si dans la zone).
+- **Fontaine** dans le coin nord-est (`fountain` dans l'état) : bassin,
+  eau animée et réfléchissante, jet central, éclaboussures et rinçage si
+  on roule au bord.
+- **Ambiance sonore** : pluie filtrée, oiseaux le jour, en plus du moteur,
+  du vent et des klaxons ; démarrage au premier geste.
+
+Limites assumées : pas de ray tracing ni de foule dense (fluidité iPad),
+piétons et circulation simplifiés (trajectoires sur axes et boucles),
+synchronisation toujours par polling 10 Hz avec interpolation.
