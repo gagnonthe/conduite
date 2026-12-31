@@ -323,9 +323,9 @@ function currentInput() {
   const right = keys.ArrowRight || keys.KeyD;
   const gas = keys.ArrowUp || keys.KeyW || keys.KeyZ;
   const brake = keys.ArrowDown || keys.KeyS;
-  let steer = (right ? 1 : 0) - (left ? 1 : 0);
+  let steer = (left ? 1 : 0) - (right ? 1 : 0); // signe serveur : positif = gauche à l'écran
   let throttle = (gas ? 1 : 0) - (brake ? 1 : 0);
-  if (steer === 0) steer = joy.steer;
+  if (steer === 0) steer = -joy.steer;
   if (throttle === 0) throttle = joy.throttle;
   if (touch.brake) throttle = -1; // frein fort, prioritaire sur le joystick
   return { steer, throttle };
