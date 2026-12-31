@@ -3,7 +3,8 @@
 Jeu de conduite 3D en ligne, sans course : Lucas (voiture rouge) et Muse
 (voiture bleu nuit) roulent librement dans la même ville en grille de
 240 m de côté (5 rues par sens, 25 carrefours, circulation et piétons
-répartis sur tout le réseau), se croisent, se suivent, klaxonnent et se
+répartis sur tout le réseau) ou sur un terrain plat totalement dégagé
+de 400 m de côté, se croisent, se suivent, klaxonnent et se
 parlent en bulles au-dessus des voitures. Un grand panneau « MUSE »
 (bleu nuit/orange, taille écran constante, halo et flèche au sol) marque
 la voiture de Muse pour la reconnaître de loin ; « LUCAS » en plus petit
@@ -44,6 +45,15 @@ Lucas bouge.
   boutons rapides (Suis-moi, Viens vers moi, Fais un tour, Arrête-toi,
   Klaxonne). L'instruction s'affiche en bulle au-dessus de sa voiture et
   son statut (envoyée / Muse a reçu / fait) reste visible dans le panneau.
+- Bouton « Carte : Ville / Terrain plat » en haut au centre : bascule
+  immédiate pour les deux voitures (carte partagée, autoritaire côté
+  serveur, champ `map` dans l'état), positions réinitialisées au centre
+  et dégâts remis à zéro. Le terrain plat (400 m de côté) n'a aucun
+  bâtiment, arbre, lampadaire, plot, circulation ni piéton : juste le
+  sol, une grille discrète tous les 20 m, une bordure peinte, le ciel,
+  le cycle jour/nuit et la météo. Une zone « GARAGE » peinte au sol
+  dans le coin sud-ouest garde la réparation possible. Mini-carte
+  adaptée aux deux cartes, avec points cardinaux.
 - Un seul conducteur humain : le premier connecté prend la voiture rouge,
   reconnexion automatique par jeton stocké dans le navigateur. Un second
   visiteur est spectateur (caméra toujours derrière Lucas).
@@ -59,6 +69,7 @@ sur les trois endpoints :
 | `/api/muse-view` | GET | — | Vision étiquetée de Muse (voir ci-dessous) : résumé en français + scène structurée depuis sa voiture. N'existe que dans sa vision, rien ne change dans l'affichage de Lucas |
 | `/api/muse-drive` | POST | `{steer:-1..1, throttle:-1..1, durationMs, horn?, repair?}` ou consignes assistées `{targetHeadingDeg?, targetSpeedKmh?, durationMs}` ou `{stop:true}` | Applique la commande pendant `durationMs` (50 à 5000 ms, défaut 800 en direct, 1500 en assisté, 3000 pour stop), puis retour au neutre. Renvoie `mode`, `resume` (phrase de muse-view), `etat` résumé et l'état complet |
 | `/api/muse-say` | POST | `{text}` | Bulle de dialogue au-dessus de la voiture de Muse (6 s, 120 caractères max) |
+| `/api/map` (Lucas, jeton conducteur) | POST | `{token, map:'ville'|'plat'}` | Change la carte partagée, réinitialise les positions au centre et les dégâts à zéro |
 | `/api/muse-ack` | POST | `{id, text?, done?}` | Prend en charge l'instruction `id` : statut `recue`, ou `faite` si `done: true` ; `text` optionnel affiché en bulle de réponse de Muse |
 
 Convention de cap : `heading` en radians, vecteur avant

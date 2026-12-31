@@ -87,6 +87,10 @@
     z-index: 9; display: none; border-radius: 999px; opacity: .94;
     font-size: clamp(11px,2.8vmin,14px); padding: clamp(5px,1.5vmin,8px) clamp(9px,2.6vmin,14px); }
   #control-mode:active { transform: translateX(-50%) translate(2px,2px); }
+  #map-mode { position: fixed; top: calc(var(--pad) + var(--sat) + clamp(38px,10vmin,54px)); left: 50%;
+    transform: translateX(-50%); z-index: 9; border-radius: 999px; opacity: .94;
+    font-size: clamp(11px,2.8vmin,14px); padding: clamp(5px,1.5vmin,8px) clamp(9px,2.6vmin,14px); }
+  #map-mode:active { transform: translateX(-50%) translate(2px,2px); }
 
   /* Pédales à droite : Gaz et Frein/Marche arrière verticales, Klaxon rond. */
   .touch { position: fixed; right: calc(var(--pad) + var(--sar)); bottom: calc(var(--pad) + var(--sab));
@@ -132,7 +136,7 @@
   #instruct-form button { font-size: clamp(12px,3vmin,15px); padding: clamp(6px,1.8vmin,9px) clamp(9px,2.6vmin,14px); }
   #instruct-status { font-size: clamp(10px,2.5vmin,12.5px); font-style: italic; padding-top: 5px; min-height: 15px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #rotate { position: fixed; top: calc(var(--pad) + var(--sat) + clamp(40px,10vmin,62px)); left: 50%;
+  #rotate { position: fixed; top: calc(var(--pad) + var(--sat) + clamp(86px,20vmin,118px)); left: 50%;
     transform: translateX(-50%); z-index: 7; display: none; padding: clamp(5px,1.6vmin,9px) clamp(9px,2.6vmin,15px);
     font-size: clamp(12px,3.2vmin,15px); text-align: center; max-width: calc(100vw - var(--pad) * 2); }
   #rotate button { margin-left: 8px; padding: 2px 9px; font-size: .9em; }
@@ -160,6 +164,7 @@
     #instruct-mini, #instruct-toggle { max-width: calc(100vw - 32px); }
     #speedo { bottom: calc(var(--pad) + var(--sab)); }
     #camera-reset { top: calc(var(--pad) + var(--sat) + 112px); }
+    #map-mode { top: calc(var(--pad) + var(--sat)); }
   }
 </style>
 </head>
@@ -178,6 +183,7 @@
 <div class="panel" id="minimap"><canvas id="map" width="132" height="132"></canvas></div>
 
 <button id="control-mode" type="button" aria-label="Basculer entre volant et joystick">Volant</button>
+<button id="map-mode" type="button" aria-label="Changer de carte : ville ou terrain plat">Carte : Ville</button>
 <div id="wheel" aria-label="Volant : tourne-le au doigt pour diriger">
   <svg viewBox="0 0 200 200" aria-hidden="true">
     <g id="wheel-rotor">
@@ -480,6 +486,15 @@ document.getElementById('camera-reset').addEventListener('click', recenterCamera
   sceneEl.addEventListener('dblclick', (e) => { e.preventDefault(); recenterCamera(); });
 })();
 
+// Sélecteur de carte : Ville / Terrain plat. Le serveur est autoritaire,
+// le changement réinitialise les deux voitures au centre.
+let currentMap = 'ville';
+document.getElementById('map-mode').addEventListener('click', async () => {
+  if (role !== 'lucas') return;
+  const next = currentMap === 'plat' ? 'ville' : 'plat';
+  await fetch('/api/map', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, map: next }) }).catch(() => {});
+});
 document.getElementById('repair').addEventListener('click', async () => {
   await fetch('/api/repair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }).catch(() => {});
 });
@@ -691,6 +706,11 @@ const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 95
 // Grande ville en grille (miroir du serveur) : rues tous les 40 m.
 const ROAD_CENTERS = [-80, -40, 0, 40, 80];
 const CITY_HALF = 120;
+const FLAT_HALF = 200; // terrain plat : 400 m de côté
+// Tout le décor de la ville vit dans cityGroup, le terrain plat dans
+// flatGroup : basculer de carte = afficher l'un, cacher l'autre.
+const cityGroup = new THREE.Group(); scene.add(cityGroup);
+const flatGroup = new THREE.Group(); flatGroup.visible = false; scene.add(flatGroup);
 
 // Ciel : dôme à dégradé naturel (bleu profond -> horizon clair et chaud).
 const sky = new THREE.Mesh(
@@ -789,7 +809,7 @@ function box(w, h, d, mat, x, y, z, parent) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z);
   m.castShadow = true; m.receiveShadow = true;
-  (parent || scene).add(m);
+  (parent || cityGroup).add(m);
   return m;
 }
 function flatPlane(w, d, mat, x, y, z, parent) {
@@ -797,7 +817,7 @@ function flatPlane(w, d, mat, x, y, z, parent) {
   m.rotation.x = -Math.PI / 2;
   m.position.set(x, y, z);
   m.receiveShadow = true;
-  (parent || scene).add(m);
+  (parent || cityGroup).add(m);
   return m;
 }
 
@@ -832,7 +852,7 @@ const paintYellow = std(0xe8b04b, 0.7);
       dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix);
     });
     inst.receiveShadow = true;
-    scene.add(inst);
+    cityGroup.add(inst);
     return inst;
   };
   const nearCrossing = (v) => ROAD_CENTERS.some((c) => Math.abs(v - c) < 11);
@@ -927,7 +947,7 @@ const wrnd = () => { seedWorld = (seedWorld * 16807) % 2147483647; return seedWo
 let worldBuilt = false;
 let lampHeadMatGlobal = null, litWindowMat = null;
 function buildWorld(state) {
-  if (worldBuilt) return;
+  if (worldBuilt || state.map === 'plat' || !state.buildings.length) return;
   worldBuilt = true;
   const dummy = new THREE.Object3D();
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -976,7 +996,7 @@ function buildWorld(state) {
       if (p.color) inst.setColorAt(i, p.color);
     });
     inst.castShadow = shadows; inst.receiveShadow = true;
-    scene.add(inst);
+    cityGroup.add(inst);
   };
   makeParts(parts.body, std(0xffffff, 0.88), true);
   makeParts(parts.roof, std(0x3a3f45, 0.95), true);
@@ -992,7 +1012,7 @@ function buildWorld(state) {
       dummy.position.set(x, y, z); dummy.rotation.set(0, rotY, 0); dummy.scale.set(1, 1, 1);
       dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix);
     });
-    scene.add(inst);
+    cityGroup.add(inst);
   };
   makeWindows(winDark, new THREE.MeshStandardMaterial({
     color: 0x24333f, roughness: 0.12, metalness: 0.55, envMap: envTexture, envMapIntensity: 1.1,
@@ -1039,7 +1059,7 @@ function buildWorld(state) {
     }
   });
   trunkInst.castShadow = true; leafInst.castShadow = true;
-  scene.add(trunkInst); scene.add(leafInst);
+  cityGroup.add(trunkInst); cityGroup.add(leafInst);
 
   // Lampadaires instanciés le long de toutes les rues (poteau, bras, tête
   // émissive) : 3 draw calls pour toute la ville.
@@ -1073,7 +1093,7 @@ function buildWorld(state) {
     dummy.updateMatrix(); headInst.setMatrixAt(i, dummy.matrix);
   });
   poleInst.castShadow = true;
-  scene.add(poleInst); scene.add(armInst); scene.add(headInst);
+  cityGroup.add(poleInst); cityGroup.add(armInst); cityGroup.add(headInst);
 
   // Plots de chantier instanciés avec bande réfléchissante.
   const coneMat = std(0xe8641e, 0.65);
@@ -1091,7 +1111,7 @@ function buildWorld(state) {
     dummy.updateMatrix(); baseInst.setMatrixAt(i, dummy.matrix);
   });
   coneInst.castShadow = true;
-  scene.add(coneInst); scene.add(bandInst); scene.add(baseInst);
+  cityGroup.add(coneInst); cityGroup.add(bandInst); cityGroup.add(baseInst);
 }
 
 // ---------- Voitures détaillées ----------
@@ -1413,7 +1433,7 @@ function monitorQuality(frameMs) {
   box(16.4, 0.35, 0.35, postMat, -102, 3.7, 108);
   const sign = textSprite('Garage — réparation', '#e8b04b', '#16130e', 13);
   sign.position.set(-102, 5.4, 102);
-  scene.add(sign);
+  cityGroup.add(sign);
 }
 // Fontaine : bassin, eau animée, jet central, éclaboussures.
 const fountainGroup = new THREE.Group();
@@ -1450,7 +1470,58 @@ let fountainWater, fountainJet, splashPoints, splashPos;
   splashPoints.frustumCulled = false;
   scene.add(splashPoints);
   fountainGroup.position.set(102, 0, -102);
-  scene.add(fountainGroup);
+  cityGroup.add(fountainGroup);
+}
+// Terrain plat : grande surface dégagée de 400 m, aucun obstacle.
+// Repères minimaux : grille discrète tous les 20 m, bordure peinte,
+// croix centrale, zone garage peinte au sol dans le coin sud-ouest.
+{
+  const flatGround = flatPlane(560, 560, new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }), 0, -0.02, 0, flatGroup);
+  flatGround.castShadow = false;
+  // Grille au sol tous les 20 m (instanciée, 2 draw calls).
+  const gridMat = new THREE.MeshBasicMaterial({ color: 0xfaf5e6, transparent: true, opacity: 0.3, depthWrite: false });
+  const lineGeo = new THREE.PlaneGeometry(FLAT_HALF * 2, 0.28); lineGeo.rotateX(-Math.PI / 2);
+  const lines = [];
+  for (let v = -FLAT_HALF; v <= FLAT_HALF; v += 20) lines.push(v);
+  const gridInst = new THREE.InstancedMesh(lineGeo, gridMat, lines.length * 2);
+  const dummy = new THREE.Object3D();
+  lines.forEach((v, i) => {
+    dummy.position.set(0, 0.03, v); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+    gridInst.setMatrixAt(i * 2, dummy.matrix);
+    dummy.position.set(v, 0.03, 0); dummy.rotation.set(0, Math.PI / 2, 0); dummy.updateMatrix();
+    gridInst.setMatrixAt(i * 2 + 1, dummy.matrix);
+  });
+  flatGroup.add(gridInst);
+  // Bordure peinte orange tout autour de l'arène.
+  const borderMat = std(0xe8641e, 0.8);
+  const W = FLAT_HALF, L = FLAT_HALF * 2 + 1.6;
+  [[0, -W, L, 1.6], [0, W, L, 1.6], [-W, 0, 1.6, L], [W, 0, 1.6, L]].forEach(([x, z, w, d]) => {
+    const strip = flatPlane(w, d, borderMat, x, 0.04, z, flatGroup);
+    strip.castShadow = false;
+  });
+  // Croix centrale.
+  const crossMat = std(0xfaf5e6, 0.8);
+  flatPlane(16, 0.7, crossMat, 0, 0.045, 0, flatGroup).castShadow = false;
+  flatPlane(0.7, 16, crossMat, 0, 0.045, 0, flatGroup).castShadow = false;
+  // Zone garage peinte au sol (coin sud-ouest, -178 / 178) : réparation.
+  const gz = flatPlane(20, 15, new THREE.MeshStandardMaterial({
+    color: 0xe8b04b, roughness: 0.9, transparent: true, opacity: 0.38,
+  }), -178, 0.05, 178, flatGroup);
+  gz.castShadow = false;
+  const gBorder = std(0x9e3d2e, 0.8);
+  [[-178, 170.5, 20.6, 0.6], [-178, 185.5, 20.6, 0.6], [-188, 178, 0.6, 15.6], [-168, 178, 0.6, 15.6]]
+    .forEach(([x, z, w, d]) => { flatPlane(w, d, gBorder, x, 0.055, z, flatGroup).castShadow = false; });
+  const gc = document.createElement('canvas'); gc.width = 512; gc.height = 128;
+  const gx = gc.getContext('2d');
+  gx.fillStyle = '#16130e'; gx.font = '900 84px Arial, sans-serif';
+  gx.textAlign = 'center'; gx.textBaseline = 'middle';
+  gx.fillText('GARAGE', 256, 66);
+  const gTex = new THREE.CanvasTexture(gc); gTex.colorSpace = THREE.SRGBColorSpace;
+  const gText = new THREE.Mesh(new THREE.PlaneGeometry(16, 4),
+    new THREE.MeshBasicMaterial({ map: gTex, transparent: true, depthWrite: false }));
+  gText.rotation.x = -Math.PI / 2;
+  gText.position.set(-178, 0.07, 178);
+  flatGroup.add(gText);
 }
 // Oiseaux : groupe en V qui tourne au-dessus de l'arène, ailes battantes.
 const birds = [];
@@ -1600,8 +1671,9 @@ function updateEnvironment(weatherState, dt, nowMs) {
   skyUniforms.mid.value.copy(k.top).lerp(k.horizon, 0.45).lerp(C(0x8496a3), rain * 0.7);
   skyUniforms.horizon.value.copy(k.horizon).lerp(C(0xa7b2b8), rain * 0.65);
   scene.fog.color.copy(k.fog).lerp(C(0x93a5ae), rain * 0.7);
-  scene.fog.near = 115 - rain * 72;
-  scene.fog.far = 390 - rain * 255;
+  const flatFog = currentMap === 'plat';
+  scene.fog.near = (flatFog ? 170 : 115) - rain * (flatFog ? 110 : 72);
+  scene.fog.far = (flatFog ? 640 : 390) - rain * (flatFog ? 380 : 255);
   renderer.toneMappingExposure = k.exposure - rain * 0.07;
   darkness = THREE.MathUtils.clamp(1 - k.sunI / 2.2, 0, 1);
   const lampOn = Math.max(darkness, rain * 0.55);
@@ -1647,12 +1719,18 @@ function updateEnvironment(weatherState, dt, nowMs) {
     b.group.rotation.y = -a;
     const flap = Math.sin(nowMs * 0.014 + i * 1.3) * 0.75;
     b.pl.rotation.z = flap; b.pr.rotation.z = -flap;
-    b.group.visible = darkness < 0.75 && rain < 0.6;
+    b.group.visible = currentMap === 'ville' && darkness < 0.75 && rain < 0.6;
   });
   updateAmbience(rain, hour);
 }
 function updateLiving(state, dt, nowMs) {
   const k = 1 - Math.pow(0.0001, dt);
+  // Terrain plat : circulation, piétons et chien disparaissent.
+  const trafficIds = new Set((state.traffic || []).map((c) => c.id));
+  for (const [id, m] of trafficMeshes) m.group.visible = trafficIds.has(id);
+  const pedIds = new Set((state.pedestrians || []).map((p) => p.id));
+  for (const [id, m] of pedMeshes) m.group.visible = pedIds.has(id);
+  if (dogMesh) dogMesh.group.visible = !!state.dog;
   // Circulation.
   for (const c of state.traffic || []) {
     let m = trafficMeshes.get(c.id);
@@ -1722,6 +1800,7 @@ async function poll() {
   try {
     const r = await fetch('/api/public-state');
     serverState = await r.json();
+    applyMap(serverState);
     buildWorld(serverState);
     for (const who of ['lucas', 'muse']) {
       const hornAt = serverState.cars[who].hornAt;
@@ -1761,20 +1840,51 @@ async function poll() {
 setInterval(poll, 100);
 poll();
 
+function applyMap(state) {
+  const m = state.map === 'plat' ? 'plat' : 'ville';
+  document.getElementById('map-mode').textContent = m === 'plat' ? 'Carte : Terrain plat' : 'Carte : Ville';
+  if (m === currentMap && applyMap.done) return;
+  const first = !applyMap.done;
+  applyMap.done = true;
+  currentMap = m;
+  cityGroup.visible = m === 'ville';
+  flatGroup.visible = m === 'plat';
+  if (!first) {
+    // Changement de carte : les voitures repartent au centre, on recale
+    // le rendu et la caméra d'un coup (pas d'interpolation à travers la carte).
+    for (const who of ['lucas', 'muse']) {
+      const t = state.cars[who], r = renderCars[who];
+      r.x = t.x; r.z = t.z; r.heading = t.heading; r.speed = 0;
+    }
+    camPos.set(renderCars.lucas.x - 12, 8, renderCars.lucas.z);
+    camTarget.set(renderCars.lucas.x, 1.25, renderCars.lucas.z);
+  }
+}
 function drawMinimap() {
   const ctx = document.getElementById('map').getContext('2d');
   const S = 132, A = serverState.arena;
   const px = (v) => ((v + A) / (2 * A)) * S;
   const pw = (v) => (v / (2 * A)) * S;
   ctx.fillStyle = '#6f9e4e'; ctx.fillRect(0, 0, S, S);
-  // Grille de rues complète.
-  ctx.fillStyle = '#34373b';
-  for (const c of ROAD_CENTERS) {
-    ctx.fillRect(0, px(c - 7), S, pw(14));
-    ctx.fillRect(px(c - 7), 0, pw(14), S);
+  if (serverState.map === 'plat') {
+    // Terrain plat : grille discrète tous les 40 m + bordure.
+    ctx.strokeStyle = 'rgba(250,245,230,0.45)'; ctx.lineWidth = 1;
+    for (let v = -A; v <= A; v += 40) {
+      ctx.beginPath(); ctx.moveTo(px(v), 0); ctx.lineTo(px(v), S); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, px(v)); ctx.lineTo(S, px(v)); ctx.stroke();
+    }
+    ctx.strokeStyle = '#e8641e'; ctx.lineWidth = 3;
+    ctx.strokeRect(1.5, 1.5, S - 3, S - 3);
+  } else {
+    // Grille de rues complète.
+    ctx.fillStyle = '#34373b';
+    for (const c of ROAD_CENTERS) {
+      ctx.fillRect(0, px(c - 7), S, pw(14));
+      ctx.fillRect(px(c - 7), 0, pw(14), S);
+    }
+    ctx.fillStyle = '#8a7a5a';
+    for (const b of serverState.buildings) ctx.fillRect(px(b.x - b.w / 2), px(b.z - b.d / 2), pw(b.w), pw(b.d));
   }
-  ctx.fillStyle = '#8a7a5a';
-  for (const b of serverState.buildings) ctx.fillRect(px(b.x - b.w / 2), px(b.z - b.d / 2), pw(b.w), pw(b.d));
   const dot = (car, color, r) => {
     ctx.fillStyle = color;
     ctx.beginPath(); ctx.arc(px(car.x), px(car.z), r || 3.4, 0, Math.PI * 2); ctx.fill();
@@ -1783,8 +1893,15 @@ function drawMinimap() {
   const g = serverState.garage, f = serverState.fountain;
   ctx.fillStyle = '#e8b04b';
   ctx.fillRect(px(g.x - g.w / 2), px(g.z - g.d / 2), pw(g.w), pw(g.d));
-  ctx.fillStyle = '#3e7fa8';
-  ctx.beginPath(); ctx.arc(px(f.x), px(f.z), Math.max(3.5, pw(f.r)), 0, Math.PI * 2); ctx.fill();
+  if (f) {
+    ctx.fillStyle = '#3e7fa8';
+    ctx.beginPath(); ctx.arc(px(f.x), px(f.z), Math.max(3.5, pw(f.r)), 0, Math.PI * 2); ctx.fill();
+  }
+  // Points cardinaux (nord = -z en haut, est = +x à droite).
+  ctx.fillStyle = '#16130e'; ctx.font = 'bold 11px Georgia, serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('N', S / 2, 8); ctx.fillText('S', S / 2, S - 8);
+  ctx.fillText('E', S - 8, S / 2); ctx.fillText('O', 8, S / 2);
   for (const c of serverState.traffic || []) dot(c, c.color, 2.4);
   ctx.fillStyle = '#16130e';
   for (const p of serverState.pedestrians || []) ctx.fillRect(px(p.x) - 1.2, px(p.z) - 1.2, 2.4, 2.4);

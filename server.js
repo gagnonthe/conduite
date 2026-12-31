@@ -11,11 +11,19 @@ const PUBLIC = path.join(__dirname, 'public');
 // ---------- Monde ----------
 // Grande ville en grille : 240 m de côté, rues tous les 40 m dans les
 // deux sens (5 rues par sens, 25 carrefours), îlots bâtis entre les rues.
-const ARENA = 120; // demi-côté de l'arène (mètres)
+const ARENA = 120; // demi-côté de l'arène ville (240 m de côté)
+const FLAT_ARENA = 200; // terrain plat : 400 m de côté, totalement dégagé
 const ROAD_CENTERS = [-80, -40, 0, 40, 80];
 const ROAD_HALF = 7; // demi-largeur d'une rue
 const GARAGE = { x: -102, z: 102, w: 17, d: 13 };
+const FLAT_GARAGE = { x: -178, z: 178, w: 20, d: 15 }; // rectangle peint au sol, coin sud-ouest
 const FOUNTAIN = { x: 102, z: -102, r: 6.4 };
+// Carte partagée, autoritaire côté serveur : 'ville' ou 'plat'.
+// Lucas et Muse voient toujours la même carte.
+let mapMode = 'ville';
+const isFlat = () => mapMode === 'plat';
+const currentArena = () => (isFlat() ? FLAT_ARENA : ARENA);
+const currentGarage = () => (isFlat() ? FLAT_GARAGE : GARAGE);
 // Bâtiments : boîtes alignées {x,z,w,d,h,couleur}, générés de façon
 // déterministe dans les îlots entre rues (jamais sur une rue, ni sur le
 // garage, la fontaine ou les points de départ).
@@ -132,6 +140,7 @@ function trafficHeading(c) {
   return c.dir > 0 ? 0 : Math.PI;
 }
 function stepTraffic(dt) {
+  if (isFlat()) return; // terrain plat : aucune circulation
   const obstacles = [cars.lucas, cars.muse, ...traffic.map((c) => trafficXY(c))];
   for (const c of traffic) {
     const me = trafficXY(c);
@@ -204,6 +213,7 @@ for (let i = 0; i < 14; i++) {
 const dog = { x: -31.8, z: 8.2, heading: Math.PI / 2, wp: 1, phase: 0,
   route: [[-31.8, 8.2], [-8.2, 8.2], [-8.2, 31.8], [-31.8, 31.8]] };
 function stepPedestrians(dt) {
+  if (isFlat()) return; // terrain plat : aucun piéton ni chien
   const t = Date.now();
   for (const p of pedestrians) {
     let tx = p.route[p.wp][0], tz = p.route[p.wp][1];
@@ -240,6 +250,7 @@ function stepPedestrians(dt) {
   }
 }
 function hornReaction(car) {
+  if (isFlat()) return;
   // Clin d'œil GTA : un piéton proche sort son téléphone pour filmer.
   const t = Date.now();
   let best = null, bestD = 17;
@@ -263,16 +274,17 @@ function addDamage(car, amount) {
   car.damage = clamp((car.damage || 0) + amount, 0, 100);
 }
 function inGarage(car) {
-  return Math.abs(car.x - GARAGE.x) < GARAGE.w / 2 && Math.abs(car.z - GARAGE.z) < GARAGE.d / 2;
+  const g = currentGarage();
+  return Math.abs(car.x - g.x) < g.w / 2 && Math.abs(car.z - g.z) < g.d / 2;
 }
 function stepCarCondition(car, dt) {
   car.damage = car.damage || 0;
   car.dirt = car.dirt || 0;
   // Saleté progressive en roulant, la pluie rince doucement.
   car.dirt = clamp(car.dirt + Math.abs(car.speed) * dt * 0.16 - weather.rain * dt * 2.2, 0, 100);
-  // Fontaine : éclaboussures et rinçage si on roule au bord/dedans.
+  // Fontaine (ville uniquement) : éclaboussures et rinçage.
   const fd = Math.hypot(car.x - FOUNTAIN.x, car.z - FOUNTAIN.z);
-  if (fd < FOUNTAIN.r + 0.8 && Math.abs(car.speed) > 1.2) {
+  if (!isFlat() && fd < FOUNTAIN.r + 0.8 && Math.abs(car.speed) > 1.2) {
     car.splashAt = Date.now();
     car.dirt = clamp(car.dirt - dt * 26, 0, 100);
     car.speed *= (1 - dt * 1.15);
@@ -298,6 +310,25 @@ let museLastCommandAt = 0;
 // pendant une durée. La décision reste à Muse, le serveur ne fait que
 // convertir la consigne en direction/gaz à chaque pas de physique.
 let museAssist = null; // {until, targetHeadingRad, targetSpeedKmh, stop}
+
+// Changement de carte : positions réinitialisées proprement au centre,
+// dégâts et saleté remis à zéro, commandes coupées.
+function setMap(next) {
+  mapMode = next === 'plat' ? 'plat' : 'ville';
+  const reset = (car, x, z, heading) => {
+    car.x = x; car.z = z; car.heading = heading;
+    car.speed = 0; car.steer = 0; car.throttle = 0;
+    car.accel = 0; car.throttleSmooth = 0; car.steerAngle = 0;
+    car.damage = 0; car.dirt = 0; car.repairing = false;
+  };
+  reset(cars.lucas, -12, 8, Math.PI / 2);
+  reset(cars.muse, 12, -8, -Math.PI / 2);
+  museAssist = null;
+  museCommandUntil = 0;
+  const label = isFlat() ? 'Terrain plat !' : 'Retour en ville !';
+  cars.lucas.bubble = label; cars.lucas.bubbleUntil = now() + 4000;
+  return mapMode;
+}
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const now = () => Date.now();
@@ -358,8 +389,10 @@ function stepCar(car, dt) {
 }
 function collide(car) {
   const r = 1.15;
-  car.x = clamp(car.x, -ARENA + r, ARENA - r);
-  car.z = clamp(car.z, -ARENA + r, ARENA - r);
+  const A = currentArena();
+  car.x = clamp(car.x, -A + r, A - r);
+  car.z = clamp(car.z, -A + r, A - r);
+  if (isFlat()) return; // terrain plat : aucune collision d'obstacle
   for (const b of BUILDINGS) {
     const dx = car.x - clamp(car.x, b.x - b.w / 2, b.x + b.w / 2);
     const dz = car.z - clamp(car.z, b.z - b.d / 2, b.z + b.d / 2);
@@ -471,14 +504,21 @@ function relativeBearing(from, tx, tz) {
   else secteur = 'derrière';
   return { distanceM: +dist.toFixed(1), angleRelatifDeg: +diff.toFixed(0), secteur };
 }
-function clearDistance(from, headingRad, maxDist = 90) {
+function clearDistance(from, headingRad, maxDist = isFlat() ? 420 : 90) {
   // Distance dégagée dans une direction avant obstacle (bâtiment, plot,
   // voiture de Lucas, circulation, bord de l'arène).
   const step = 0.5, r = 1.15;
+  const A = currentArena();
   const sx = Math.sin(headingRad), sz = Math.cos(headingRad);
   for (let d = step; d <= maxDist; d += step) {
     const x = from.x + sx * d, z = from.z + sz * d;
-    if (Math.abs(x) > ARENA - r || Math.abs(z) > ARENA - r) return { distanceM: +d.toFixed(1), obstacle: "bord de l'arène" };
+    if (Math.abs(x) > A - r || Math.abs(z) > A - r) return { distanceM: +d.toFixed(1), obstacle: isFlat() ? 'bord du terrain' : "bord de l'arène" };
+    if (isFlat()) {
+      if (Math.hypot(x - cars.lucas.x, z - cars.lucas.z) < 2.3) {
+        return { distanceM: +d.toFixed(1), obstacle: 'voiture de Lucas' };
+      }
+      continue;
+    }
     for (const b of BUILDINGS) {
       if (Math.abs(x - b.x) < b.w / 2 + r && Math.abs(z - b.z) < b.d / 2 + r) {
         return { distanceM: +d.toFixed(1), obstacle: b.label };
@@ -499,6 +539,59 @@ function clearDistance(from, headingRad, maxDist = 90) {
 }
 function museView() {
   const m = cars.muse, l = cars.lucas;
+  if (isFlat()) {
+    // Terrain plat : pas de rues ni bâtiments inventés, dégagé partout.
+    const capDeg = headingDegOf(m.heading);
+    const lucasRel = relativeBearing(m, l.x, l.z);
+    const devant = clearDistance(m, m.heading);
+    const gauche = clearDistance(m, m.heading + Math.PI / 2);
+    const droite = clearDistance(m, m.heading - Math.PI / 2);
+    const heure = timeOfDay();
+    const heureTxt = `${Math.floor(heure)} h ${String(Math.floor((heure % 1) * 60)).padStart(2, '0')}`;
+    const resume =
+      `Terrain plat (400 m de côté, aucun obstacle), cap ${cardinalOf(capDeg)} (${Math.round(capDeg)}°), ` +
+      `à ${Math.round(Math.abs(m.speed) * 3.6)} km/h. Lucas est à ${Math.round(lucasRel.distanceM)} m ${lucasRel.secteur}` +
+      ` (${Math.round(Math.abs(l.speed) * 3.6)} km/h). ` +
+      `Devant : ${devant.obstacle ? `${devant.obstacle} à ${Math.round(devant.distanceM)} m` : `dégagé sur ${Math.round(devant.distanceM)} m`}. ` +
+      `À gauche dégagé sur ${Math.round(gauche.distanceM)} m, à droite sur ${Math.round(droite.distanceM)} m. ` +
+      `Météo ${weather.condition}, adhérence ${gripFactor().toFixed(2)}, ${heureTxt}. ` +
+      `Dégâts ${Math.round(m.damage || 0)} %, saleté ${Math.round(m.dirt || 0)} %.`;
+    return {
+      resume,
+      carte: 'plat',
+      conventionCap: '0° = sud (+z), 90° = est (+x), 180° = nord (-z), 270° = ouest (-x) ; angleRelatifDeg positif = à gauche, négatif = à droite',
+      moi: {
+        position: { x: +m.x.toFixed(1), z: +m.z.toFixed(1) },
+        capDeg: +capDeg.toFixed(0), cardinal: cardinalOf(capDeg),
+        vitesseKmh: Math.round(m.speed * 3.6),
+        degats: Math.round(m.damage || 0), salete: Math.round(m.dirt || 0),
+        rue: { nom: 'terrain plat', carrefour: false },
+        carrefourLePlusProche: null,
+        dansGarage: inGarage(m),
+      },
+      lucas: {
+        ...lucasRel,
+        vitesseKmh: Math.round(l.speed * 3.6),
+        capDeg: +headingDegOf(l.heading).toFixed(0),
+        cardinal: cardinalOf(headingDegOf(l.heading)),
+        rue: 'terrain plat',
+        connecte: now() - lucasSeenAt < 4000,
+      },
+      degage: { devant, gauche, droite },
+      batimentsProches: [],
+      circulationProche: [],
+      pietonsProches: [],
+      plotsProches: [],
+      lieux: {
+        garage: { label: 'zone garage peinte au sol (réparation, coin sud-ouest)', ...relativeBearing(m, FLAT_GARAGE.x, FLAT_GARAGE.z) },
+        fontaine: null,
+        chien: null,
+      },
+      meteo: { condition: weather.condition, pluie: +weather.rain.toFixed(2), adherence: +gripFactor().toFixed(2), heure: heureTxt },
+      instructionsEnAttente: instructions.filter((i) => i.status === 'envoyee')
+        .map((i) => ({ id: i.id, text: i.text })),
+    };
+  }
   const capDeg = headingDegOf(m.heading);
   const rue = streetAt(m.x, m.z);
   const rx = nearestRoad(m.x), rz = nearestRoad(m.z);
@@ -551,6 +644,7 @@ function museView() {
     `Dégâts ${Math.round(m.damage || 0)} %, saleté ${Math.round(m.dirt || 0)} %.`;
   return {
     resume,
+    carte: 'ville',
     conventionCap: '0° = sud (+z), 90° = est (+x), 180° = nord (-z), 270° = ouest (-x) ; angleRelatifDeg positif = à gauche, négatif = à droite',
     moi: {
       position: { x: +m.x.toFixed(1), z: +m.z.toFixed(1) },
@@ -610,7 +704,7 @@ function museDriveSummary() {
     position: { x: +m.x.toFixed(1), z: +m.z.toFixed(1) },
     capDeg: +capDeg.toFixed(0), cardinal: cardinalOf(capDeg),
     vitesseKmh: Math.round(m.speed * 3.6),
-    rue: streetAt(m.x, m.z).nom,
+    rue: isFlat() ? 'terrain plat' : streetAt(m.x, m.z).nom,
     distanceLucasM: +Math.hypot(l.x - m.x, l.z - m.z).toFixed(1),
     lucasSecteur: relativeBearing(m, l.x, l.z).secteur,
     obstacleDevant: clearDistance(m, m.heading),
@@ -635,11 +729,14 @@ function publicState() {
     damage: Math.round(c.damage || 0), dirt: Math.round(c.dirt || 0),
     repairing: !!c.repairing, inGarage: inGarage(c), splashAt: c.splashAt || 0,
   });
+  const flat = isFlat();
   return {
-    t, arena: ARENA,
+    t, arena: currentArena(), map: mapMode,
     // Les étiquettes des bâtiments sont pour la vision de Muse uniquement :
     // elles ne partent pas dans l'état public affiché chez Lucas.
-    buildings: BUILDINGS.map(({ label, ...b }) => b), cones: CONES,
+    // En terrain plat : aucun bâtiment, plot, circulation ni piéton.
+    buildings: flat ? [] : BUILDINGS.map(({ label, ...b }) => b),
+    cones: flat ? [] : CONES,
     cars: { lucas: fmt(cars.lucas), muse: fmt(cars.muse) },
     lucasConnected: t - lucasSeenAt < 4000,
     museLastCommandAt,
@@ -649,18 +746,18 @@ function publicState() {
       grip: +gripFactor().toFixed(2),
       timeOfDay: +timeOfDay().toFixed(2),
     },
-    garage: GARAGE, fountain: FOUNTAIN,
-    traffic: traffic.map((c) => {
+    garage: currentGarage(), fountain: flat ? null : FOUNTAIN,
+    traffic: flat ? [] : traffic.map((c) => {
       const xy = trafficXY(c);
       return { id: c.id, x: +xy.x.toFixed(2), z: +xy.z.toFixed(2),
         heading: +trafficHeading(c).toFixed(3), speed: +c.speed.toFixed(2), color: c.color };
     }),
-    pedestrians: pedestrians.map((p) => ({
+    pedestrians: flat ? [] : pedestrians.map((p) => ({
       id: p.id, x: +p.x.toFixed(2), z: +p.z.toFixed(2),
       heading: +p.heading.toFixed(3), phase: +p.phase.toFixed(2), color: p.color,
       filming: t < p.filmingUntil, bubble: t < p.bubbleUntil ? p.bubble : '',
     })),
-    dog: { x: +dog.x.toFixed(2), z: +dog.z.toFixed(2), heading: +dog.heading.toFixed(3), phase: +dog.phase.toFixed(2) },
+    dog: flat ? null : { x: +dog.x.toFixed(2), z: +dog.z.toFixed(2), heading: +dog.heading.toFixed(3), phase: +dog.phase.toFixed(2) },
     instructions: instructions.map((i) => ({ id: i.id, text: i.text, t: i.t, status: i.status })),
   };
 }
@@ -748,6 +845,15 @@ const server = http.createServer(async (req, res) => {
     cars.lucas.damage = 0; cars.lucas.dirt = 0;
     cars.lucas.bubble = 'Voiture comme neuve !'; cars.lucas.bubbleUntil = now() + 3500;
     return send(res, 200, { ok: true });
+  }
+  if (p === '/api/map' && req.method === 'POST') {
+    const body = await readBody(req);
+    if (!lucasToken || body.token !== lucasToken) return send(res, 403, { error: 'pas le conducteur' });
+    const next = body.map === 'plat' ? 'plat' : body.map === 'ville' ? 'ville' : null;
+    if (!next) return send(res, 400, { error: "carte inconnue (ville ou plat)" });
+    lucasSeenAt = now();
+    if (next !== mapMode) setMap(next);
+    return send(res, 200, { ok: true, map: mapMode, arena: currentArena(), state: publicState() });
   }
   if (p === '/api/public-state' && req.method === 'GET') {
     return send(res, 200, publicState());
