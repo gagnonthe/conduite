@@ -1,1 +1,62 @@
-# conduite
+# Conduite libre — Lucas & Muse
+
+Jeu de conduite 3D en ligne, sans course : Lucas (voiture rouge) et Muse
+(voiture bleu nuit) roulent librement dans la même arène urbaine, se croisent,
+se suivent, klaxonnent et se parlent en bulles au-dessus des voitures.
+
+## Lancer
+
+```bash
+MUSE_DRIVE_KEY=une-cle-secrete npm start
+# puis ouvrir http://localhost:3000
+```
+
+Sur Render : service Web Node, `npm start`, variable d'environnement
+`MUSE_DRIVE_KEY` à définir dans les réglages du service (jamais dans le code).
+Sans cette variable, les endpoints Muse répondent 503 et seule la voiture de
+Lucas bouge.
+
+## Lucas
+
+- Clavier : flèches ou ZQSD/WASD, `H` pour klaxonner.
+- iPad : boutons tactiles gauche/droite, Gaz, Frein, Klaxon.
+- Champ de texte en bas : bulle de dialogue au-dessus de sa voiture.
+- Un seul conducteur humain : le premier connecté prend la voiture rouge,
+  reconnexion automatique par jeton stocké dans le navigateur. Un second
+  visiteur est spectateur (caméra toujours derrière Lucas).
+
+## Muse (clé requise)
+
+En-tête `x-muse-key: <MUSE_DRIVE_KEY>` (ou `Authorization: Bearer <clé>`)
+sur les trois endpoints :
+
+| Endpoint | Méthode | Corps | Effet |
+| --- | --- | --- | --- |
+| `/api/state` | GET | — | Positions, caps (rad et degrés), vitesses, bulles des deux voitures, bâtiments et plots |
+| `/api/muse-drive` | POST | `{steer:-1..1, throttle:-1..1, durationMs, horn?}` | Applique la commande pendant `durationMs` (50 à 5000 ms, défaut 800), puis retour au neutre. Renvoie l'état après application de la commande |
+| `/api/muse-say` | POST | `{text}` | Bulle de dialogue au-dessus de la voiture de Muse (6 s, 120 caractères max) |
+
+Convention de cap : `heading` en radians, vecteur avant
+`(sin(heading), cos(heading))` en (x, z). `steer` positif = tourner à droite
+en marche avant. `throttle` positif = accélérer, négatif = freiner/marche
+arrière. Vitesse max ≈ 21 m/s (76 km/h), marche arrière limitée à ~20 km/h.
+L'état expose aussi `accel` (m/s² lissée) et `steerAngle` (rad) par voiture.
+
+Boucle de conduite type pour Muse : lire `/api/state`, calculer le cap vers
+la cible, envoyer `/api/muse-drive` pour 600–1000 ms, relire l'état, ajuster.
+
+## Technique
+
+- `server.js` : Node zéro dépendance (`http` natif), serveur autoritaire,
+  physique à 30 Hz (force moteur décroissante, traînée quadratique, freinage
+  progressif, direction modèle bicyclette avec adhérence latérale bornée,
+  commandes lissées), collisions cercles/boîtes avec bâtiments, plots,
+  bordures et entre voitures.
+- `public/index.html` : Three.js via CDN, rendu réaliste (soleil + ombres
+  portées, ciel dégradé naturel, brouillard, textures procédurales, routes
+  marquées, bâtiments à fenêtres émissives, arbres, lampadaires), voitures
+  détaillées (carrosserie biseautée, vernis, reflets d'environnement, jantes,
+  feux stop), transfert de masse visuel (roulis/tangage), traces de
+  freinage, son moteur et vent WebAudio liés à la vitesse, caméra de
+  poursuite avec retard et FOV dynamique, mini-carte, compteur,
+  synchronisation par polling à 10 Hz avec interpolation côté client.

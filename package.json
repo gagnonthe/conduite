@@ -1,0 +1,1 @@
+{"description":"Conduite libre 3D : Lucas et Muse, chacun sa voiture dans la même arène.","engines":{"node":">=18"},"main":"server.js","name":"conduite-lucas-muse","scripts":{"start":"node server.js"},"version":"1.0.0"}
