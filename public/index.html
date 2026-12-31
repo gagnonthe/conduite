@@ -2,34 +2,110 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#16130e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Conduite">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
 <title>Conduite libre — Lucas &amp; Muse</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-user-select: none; user-select: none; }
-  html, body { height: 100%; overflow: hidden; background: #a8cfe4; font-family: Georgia, 'Times New Roman', serif; }
+  :root {
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px);
+    --sar: env(safe-area-inset-right, 0px);
+    --kb: 0px; /* hauteur du clavier virtuel, pilotée en JS */
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-user-select: none; user-select: none;
+      -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; height: 100dvh; overflow: hidden; overscroll-behavior: none;
+    background: #a8cfe4; font-family: Georgia, 'Times New Roman', serif;
+    touch-action: none; position: fixed; inset: 0; width: 100%; }
   #scene { position: fixed; inset: 0; }
+  #scene canvas { display: block; touch-action: none; }
   .panel { position: fixed; background: #faf5e6; border: 3px solid #16130e; box-shadow: 5px 5px 0 #16130e; color: #16130e; }
-  #title { top: 14px; left: 14px; padding: 8px 14px; }
-  #title h1 { font-size: 20px; letter-spacing: .02em; }
-  #title p { font-size: 13px; font-style: italic; }
-  #status { top: 14px; right: 14px; padding: 8px 12px; font-size: 14px; text-align: right; }
-  #status .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #16130e; vertical-align: -1px; margin-right: 5px; }
-  #speedo { right: 14px; bottom: 118px; padding: 6px 14px; text-align: center; }
-  #speedo b { font-size: 34px; }
-  #speedo span { font-size: 13px; }
-  #minimap { left: 14px; bottom: 118px; padding: 4px; }
-  #chat { left: 50%; transform: translateX(-50%); bottom: 14px; padding: 8px; display: flex; gap: 8px; width: min(560px, 92vw); }
-  #chat input { flex: 1; font: inherit; font-size: 16px; padding: 8px 10px; border: 2px solid #16130e; background: #fffdf4; color: #16130e; -webkit-user-select: text; user-select: text; }
-  button { font: inherit; font-weight: bold; background: #e8b04b; color: #16130e; border: 2px solid #16130e; box-shadow: 3px 3px 0 #16130e; padding: 8px 14px; cursor: pointer; }
-  button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #16130e; }
-  .touch { position: fixed; bottom: 86px; display: none; gap: 10px; }
-  .touch button { width: 74px; height: 74px; border-radius: 50%; font-size: 15px; touch-action: none; }
-  #touch-left { left: 16px; }
-  #touch-right { right: 16px; }
-  #touch-right button.gaz { background: #7a9e4b; }
-  #touch-right button.frein { background: #c9553e; color: #faf5e6; }
-  #repair { position: fixed; left: 14px; top: 118px; display: none; }
-  @media (pointer: coarse) { .touch { display: flex; } #minimap { bottom: 176px; } #speedo { bottom: 176px; } }
+  #title { top: calc(10px + var(--sat)); left: calc(10px + var(--sal)); padding: 7px 12px; z-index: 5; }
+  #title h1 { font-size: 19px; letter-spacing: .02em; }
+  #title p { font-size: 12.5px; font-style: italic; }
+  #status { top: calc(10px + var(--sat)); right: calc(10px + var(--sar)); padding: 7px 11px;
+    font-size: 13.5px; text-align: right; z-index: 5; max-width: 46vw; }
+  #status .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+    border: 2px solid #16130e; vertical-align: -1px; margin-right: 5px; }
+  #speedo { right: calc(12px + var(--sar)); bottom: calc(196px + var(--sab)); padding: 4px 12px; text-align: center; z-index: 5; }
+  #speedo b { font-size: 30px; }
+  #speedo span { font-size: 12px; }
+  #minimap { left: calc(12px + var(--sal)); bottom: calc(196px + var(--sab)); padding: 3px; z-index: 5; }
+  #minimap canvas { display: block; width: 118px; height: 118px; }
+  button { font: inherit; font-weight: bold; background: #e8b04b; color: #16130e;
+    border: 2px solid #16130e; box-shadow: 3px 3px 0 #16130e; padding: 8px 14px; cursor: pointer;
+    touch-action: none; }
+  button:active, button.active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #16130e; filter: brightness(1.12); }
+  #repair { position: fixed; left: calc(12px + var(--sal)); top: calc(104px + var(--sat)); display: none; z-index: 6; }
+
+  /* Contrôles tactiles : gros boutons pouces, multi-touch. */
+  .touch { position: fixed; bottom: calc(14px + var(--sab)); display: none; gap: 12px; z-index: 8; }
+  .touch button { border-radius: 50%; touch-action: none; padding: 0; }
+  #touch-left { left: calc(14px + var(--sal)); align-items: flex-end; }
+  #touch-left button { width: 88px; height: 88px; font-size: 30px; background: #faf5e6; }
+  #touch-right { right: calc(14px + var(--sar)); align-items: flex-end; }
+  #btn-gas { width: 92px; height: 128px; border-radius: 26px; font-size: 19px; background: #7a9e4b; color: #faf5e6; }
+  #btn-brake { width: 84px; height: 104px; border-radius: 24px; font-size: 17px; background: #c9553e; color: #faf5e6; }
+  #btn-horn { width: 64px; height: 64px; font-size: 13px; align-self: flex-start; }
+
+  /* Panneau d'instructions à Muse, au centre bas, entre les pouces. */
+  #instruct { left: 50%; transform: translateX(-50%);
+    bottom: calc(14px + var(--sab) + var(--kb)); z-index: 9;
+    width: min(520px, calc(100vw - 430px)); min-width: 300px; padding: 7px; }
+  #quick { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px;
+    touch-action: pan-x; scrollbar-width: none; }
+  #quick::-webkit-scrollbar { display: none; }
+  #quick button { flex: 0 0 auto; padding: 7px 11px; font-size: 13.5px; border-radius: 999px;
+    background: #1d3557; color: #faf5e6; touch-action: pan-x; }
+  #instruct-form { display: flex; gap: 7px; }
+  #instruct-text { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 9px 10px;
+    border: 2px solid #16130e; background: #fffdf4; color: #16130e;
+    -webkit-user-select: text; user-select: text; touch-action: auto; }
+  #instruct-status { font-size: 12.5px; font-style: italic; padding-top: 5px; min-height: 15px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Invite paysage en portrait, non bloquante. */
+  #rotate { position: fixed; top: calc(64px + var(--sat)); left: 50%; transform: translateX(-50%);
+    z-index: 7; display: none; padding: 8px 14px; font-size: 14.5px; text-align: center; }
+  #rotate button { margin-left: 8px; padding: 2px 9px; font-size: 13px; }
+
+  @media (pointer: coarse) { .touch { display: flex; } }
+
+  /* iPhone paysage et petits écrans : HUD compact, route dégagée. */
+  @media (max-height: 500px), (max-width: 900px) {
+    #title { padding: 4px 9px; } #title h1 { font-size: 15px; } #title p { display: none; }
+    #status { font-size: 11.5px; padding: 4px 8px; max-width: 40vw; }
+    #speedo { bottom: calc(150px + var(--sab)); padding: 2px 9px; }
+    #speedo b { font-size: 22px; }
+    #minimap { bottom: calc(150px + var(--sab)); }
+    #minimap canvas { width: 82px; height: 82px; }
+    #repair { top: calc(56px + var(--sat)); font-size: 13px; padding: 6px 10px; }
+    #touch-left button { width: 76px; height: 76px; font-size: 26px; }
+    #btn-gas { width: 80px; height: 108px; font-size: 17px; }
+    #btn-brake { width: 74px; height: 90px; font-size: 15px; }
+    #btn-horn { width: 56px; height: 56px; font-size: 12px; }
+    #instruct { width: min(430px, calc(100vw - 368px)); min-width: 250px; padding: 6px; }
+    #quick button { font-size: 12.5px; padding: 6px 10px; }
+    #instruct-text { padding: 7px 9px; }
+  }
+  /* Portrait téléphone : contrôles en bas, instructions au-dessus, rien ne se chevauche. */
+  @media (orientation: portrait) and (pointer: coarse) {
+    #rotate { display: block; }
+    #rotate.dismissed { display: none; }
+    #minimap { bottom: calc(238px + var(--sab)); }
+    #speedo { bottom: calc(238px + var(--sab)); }
+    #instruct { width: calc(100vw - 24px); min-width: 0;
+      bottom: calc(132px + var(--sab) + var(--kb)); }
+    #title p { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -40,25 +116,36 @@
   <p>Lucas en rouge, Muse en bleu nuit. Pas de course, juste rouler.</p>
 </div>
 <div class="panel" id="status">Connexion…</div>
+<div class="panel" id="rotate">Tourne ton téléphone en paysage, tu verras bien mieux la route.<button id="rotate-ok" type="button">OK</button></div>
 <button id="repair">Réparer au garage</button>
 <div class="panel" id="speedo"><b id="kmh">0</b> <span>km/h</span></div>
 <div class="panel" id="minimap"><canvas id="map" width="132" height="132"></canvas></div>
 
 <div class="touch" id="touch-left">
-  <button id="btn-left">◀</button>
-  <button id="btn-right">▶</button>
+  <button id="btn-left" aria-label="Tourner à gauche">◀</button>
+  <button id="btn-right" aria-label="Tourner à droite">▶</button>
 </div>
 <div class="touch" id="touch-right">
   <button id="btn-horn">Klaxon</button>
-  <button id="btn-brake" class="frein">Frein</button>
-  <button id="btn-gas" class="gaz">Gaz</button>
+  <button id="btn-brake">Frein</button>
+  <button id="btn-gas">Gaz</button>
 </div>
 
-<form class="panel" id="chat">
-  <input id="chat-text" maxlength="120" placeholder="Dis quelque chose à Muse…" autocomplete="off">
-  <button type="submit">Dire</button>
-  <button type="button" id="horn-btn">Klaxon</button>
-</form>
+<div class="panel" id="instruct">
+  <div id="quick">
+    <button type="button" data-ins="Suis-moi">Suis-moi</button>
+    <button type="button" data-ins="Viens vers moi">Viens vers moi</button>
+    <button type="button" data-ins="Fais un tour">Fais un tour</button>
+    <button type="button" data-ins="Arrête-toi">Arrête-toi</button>
+    <button type="button" data-ins="Klaxonne">Klaxonne</button>
+  </div>
+  <form id="instruct-form">
+    <input id="instruct-text" maxlength="120" placeholder="Dis à Muse quoi faire…" autocomplete="off"
+      enterkeyhint="send" autocapitalize="sentences">
+    <button type="submit">Envoyer</button>
+  </form>
+  <div id="instruct-status"></div>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
 <script>
@@ -81,33 +168,85 @@ addEventListener('keyup', (e) => { keys[e.code] = false; });
 const touch = { left: false, right: false, gas: false, brake: false };
 function bindTouch(id, prop) {
   const el = document.getElementById(id);
-  const on = (e) => { e.preventDefault(); touch[prop] = true; };
-  const off = (e) => { e.preventDefault(); touch[prop] = false; };
-  el.addEventListener('pointerdown', on);
+  const pointers = new Set();
+  const sync = () => {
+    touch[prop] = pointers.size > 0;
+    el.classList.toggle('active', touch[prop]);
+  };
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { el.setPointerCapture(e.pointerId); } catch (err) { /* tant pis */ }
+    pointers.add(e.pointerId); sync();
+  });
+  const off = (e) => { e.preventDefault(); pointers.delete(e.pointerId); sync(); };
   el.addEventListener('pointerup', off);
-  el.addEventListener('pointerleave', off);
   el.addEventListener('pointercancel', off);
+  el.addEventListener('lostpointercapture', off);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 bindTouch('btn-left', 'left'); bindTouch('btn-right', 'right');
 bindTouch('btn-gas', 'gas'); bindTouch('btn-brake', 'brake');
 
 let hornQueued = false;
 function queueHorn() { hornQueued = true; playHorn(520); }
-document.getElementById('horn-btn').addEventListener('click', queueHorn);
 document.getElementById('btn-horn').addEventListener('pointerdown', (e) => { e.preventDefault(); queueHorn(); });
 addEventListener('keydown', (e) => { if (e.code === 'KeyH' && e.target.tagName !== 'INPUT') queueHorn(); });
 
 document.getElementById('repair').addEventListener('click', async () => {
   await fetch('/api/repair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }).catch(() => {});
 });
-document.getElementById('chat').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const input = document.getElementById('chat-text');
-  const text = input.value.trim();
+let lastInstruction = null;
+async function sendInstruction(text) {
+  text = (text || '').trim();
   if (!text) return;
+  ensureAudio();
+  try {
+    const r = await fetch('/api/instruct', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, text }) });
+    const d = await r.json();
+    if (d.instruction) { lastInstruction = d.instruction; renderInstructionStatus(); }
+  } catch (e) { /* on réessaiera au prochain envoi */ }
+}
+const STATUS_LABEL = { envoyee: 'envoyée, en attente de Muse', recue: 'Muse a reçu, il s\'en occupe', faite: 'fait' };
+function renderInstructionStatus() {
+  const el = document.getElementById('instruct-status');
+  if (!lastInstruction) { el.textContent = ''; return; }
+  el.textContent = '« ' + lastInstruction.text + ' » : ' + (STATUS_LABEL[lastInstruction.status] || lastInstruction.status);
+}
+document.getElementById('instruct-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = document.getElementById('instruct-text');
+  const text = input.value;
   input.value = '';
-  await fetch('/api/say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, text }) });
+  input.blur();
+  sendInstruction(text);
 });
+document.querySelectorAll('#quick button').forEach((b) => {
+  b.addEventListener('click', () => sendInstruction(b.dataset.ins));
+});
+document.getElementById('rotate-ok').addEventListener('click', () => {
+  document.getElementById('rotate').classList.add('dismissed');
+});
+
+// --- Gestes navigateur neutralisés pendant le jeu ---
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('dblclick', (e) => e.preventDefault());
+document.addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+document.addEventListener('touchmove', (e) => {
+  if (e.target.closest && e.target.closest('#quick')) return; // défilement des boutons rapides
+  e.preventDefault();
+}, { passive: false });
+
+// --- Clavier virtuel : le panneau d'instructions remonte au-dessus ---
+function syncKeyboard() {
+  const vv = window.visualViewport;
+  const kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+  document.documentElement.style.setProperty('--kb', kb + 'px');
+}
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', syncKeyboard);
+  visualViewport.addEventListener('scroll', syncKeyboard);
+}
 
 function currentInput() {
   const left = keys.ArrowLeft || keys.KeyA || keys.KeyQ || touch.left;
@@ -221,8 +360,10 @@ function playHorn(freq) {
 
 // ---------- Scène Three.js : lumière du jour, ombres, brouillard ----------
 const coarsePointer = matchMedia('(pointer: coarse)').matches;
+const smallScreen = Math.min(screen.width, screen.height) < 500; // iPhone
+const basePixelRatio = Math.min(devicePixelRatio, smallScreen ? 1.5 : coarsePointer ? 1.75 : 2);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, coarsePointer ? 1.75 : 2));
+renderer.setPixelRatio(basePixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -259,7 +400,7 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
 sun.position.set(58, 86, 34);
 sun.castShadow = true;
-sun.shadow.mapSize.set(coarsePointer ? 1024 : 2048, coarsePointer ? 1024 : 2048);
+sun.shadow.mapSize.set(smallScreen ? 512 : coarsePointer ? 1024 : 2048, smallScreen ? 512 : coarsePointer ? 1024 : 2048);
 sun.shadow.camera.left = -78; sun.shadow.camera.right = 78;
 sun.shadow.camera.top = 78; sun.shadow.camera.bottom = -78;
 sun.shadow.camera.near = 10; sun.shadow.camera.far = 240;
@@ -291,11 +432,14 @@ const envTexture = new THREE.CubeTexture([
 envTexture.needsUpdate = true;
 envTexture.colorSpace = THREE.SRGBColorSpace;
 
-addEventListener('resize', () => {
+function onViewportChange() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-});
+  syncKeyboard();
+}
+addEventListener('resize', onViewportChange);
+addEventListener('orientationchange', () => setTimeout(onViewportChange, 60));
 
 // ---------- Textures procédurales ----------
 function noiseTexture(base, speckles, size, repeat) {
@@ -732,10 +876,10 @@ function makeCarMesh(color, name) {
   beam.target.position.set(0, 0.1, 18);
   body.add(beam); body.add(beam.target);
 
-  const label = textSprite(name, '#faf5e6', '#16130e', 4.6);
+  const label = textSprite(name, '#faf5e6', '#16130e', smallScreen ? 3.9 : 4.6);
   label.position.y = 2.6;
   g.add(label);
-  const bubble = textSprite('', '#ffffff', '#16130e', 7.5);
+  const bubble = textSprite('', '#ffffff', '#16130e', smallScreen ? 6.6 : 7.5);
   bubble.position.y = 4.2;
   g.add(bubble);
   scene.add(g);
@@ -785,7 +929,7 @@ const puddles = [];
   puddles.push(p);
 });
 // Pluie : points qui tombent autour de la caméra.
-const RAIN_N = coarsePointer ? 900 : 1600;
+const RAIN_N = smallScreen ? 500 : coarsePointer ? 900 : 1600;
 const rainGeo = new THREE.BufferGeometry();
 const rainPos = new Float32Array(RAIN_N * 3);
 for (let i = 0; i < RAIN_N; i++) {
@@ -798,6 +942,26 @@ const rainMat = new THREE.PointsMaterial({ color: 0xcfe4f2, size: 0.16, transpar
 const rainPoints = new THREE.Points(rainGeo, rainMat);
 rainPoints.frustumCulled = false;
 scene.add(rainPoints);
+
+// Qualité adaptative : cible ~30 fps stable sur iPhone. On descend d'un
+// cran si les frames sont lentes, on remonte si tout va bien.
+let qualityLevel = 0; // 0 plein, 1 pixelRatio réduit, 2 + pluie allégée, 3 + ombres coupées
+function applyQuality() {
+  const pr = qualityLevel === 0 ? basePixelRatio
+    : qualityLevel === 1 ? Math.max(1, basePixelRatio * 0.78) : 1;
+  renderer.setPixelRatio(pr);
+  renderer.setSize(innerWidth, innerHeight);
+  rainGeo.setDrawRange(0, qualityLevel >= 2 ? Math.floor(RAIN_N / 2) : RAIN_N);
+  sun.castShadow = qualityLevel < 3;
+}
+let frameMsEma = 16, qualityFrames = 0;
+function monitorQuality(frameMs) {
+  frameMsEma = frameMsEma * 0.95 + frameMs * 0.05;
+  if (++qualityFrames < 110) return;
+  qualityFrames = 0;
+  if (frameMsEma > 27 && qualityLevel < 3) { qualityLevel++; applyQuality(); }
+  else if (frameMsEma < 14.5 && qualityLevel > 0) { qualityLevel--; applyQuality(); }
+}
 
 // Garage : zone marquée au sol, poteaux, enseigne.
 {
@@ -1131,12 +1295,23 @@ async function poll() {
     const hh = Math.floor(w.timeOfDay), mm = Math.floor((w.timeOfDay - hh) * 60);
     const clock = String(hh).padStart(2, '0') + ' h ' + String(mm).padStart(2, '0');
     const me = serverState.cars.lucas;
-    document.getElementById('status').innerHTML =
-      (role === 'lucas' ? 'Tu conduis la rouge.' : 'Mode spectateur.') + '<br>' +
-      '<span class="dot" style="background:' + (museAge < 20 ? '#7a9e4b' : '#c9553e') + '"></span>' +
-      (museAge < 20 ? 'Muse est au volant.' : 'Muse n\'a pas encore pris le volant.') + '<br>' +
-      clock + ' · ' + w.condition + (w.rain > 0.25 ? ' (adhérence réduite)' : '') + '<br>' +
-      'Dégâts ' + me.damage + ' % · saleté ' + me.dirt + ' %' + (me.repairing ? ' · réparation…' : '');
+    const small = Math.min(innerWidth, innerHeight) < 500;
+    document.getElementById('status').innerHTML = small
+      ? '<span class="dot" style="background:' + (museAge < 20 ? '#7a9e4b' : '#c9553e') + '"></span>' +
+        (museAge < 20 ? 'Muse conduit' : 'Muse absent') + ' · ' + clock + ' · ' + w.condition + '<br>' +
+        'Dégâts ' + me.damage + ' % · saleté ' + me.dirt + ' %' + (me.repairing ? ' · réparation…' : '')
+      : (role === 'lucas' ? 'Tu conduis la rouge.' : 'Mode spectateur.') + '<br>' +
+        '<span class="dot" style="background:' + (museAge < 20 ? '#7a9e4b' : '#c9553e') + '"></span>' +
+        (museAge < 20 ? 'Muse est au volant.' : 'Muse n\'a pas encore pris le volant.') + '<br>' +
+        clock + ' · ' + w.condition + (w.rain > 0.25 ? ' (adhérence réduite)' : '') + '<br>' +
+        'Dégâts ' + me.damage + ' % · saleté ' + me.dirt + ' %' + (me.repairing ? ' · réparation…' : '');
+    const ins = serverState.instructions || [];
+    if (ins.length && (!lastInstruction || ins[ins.length - 1].id >= lastInstruction.id)) {
+      const latest = ins[ins.length - 1];
+      if (!lastInstruction || latest.id !== lastInstruction.id || latest.status !== lastInstruction.status) {
+        lastInstruction = latest; renderInstructionStatus();
+      }
+    }
     document.getElementById('repair').style.display =
       (role === 'lucas' && me.inGarage && (me.damage > 0 || me.dirt > 0)) ? 'block' : 'none';
     document.getElementById('kmh').textContent = serverState.cars.lucas.speedKmh;
@@ -1185,6 +1360,7 @@ function angleLerp(a, b, t) {
 function frame() {
   requestAnimationFrame(frame);
   const nowMs = performance.now();
+  monitorQuality(nowMs - lastFrame);
   const dt = Math.min(0.05, (nowMs - lastFrame) / 1000);
   lastFrame = nowMs;
 
@@ -1270,7 +1446,10 @@ function frame() {
     // Caméra de poursuite avec retard, FOV qui s'élargit avec la vitesse.
     const r = renderCars.lucas;
     const speedRatio = Math.min(1, Math.abs(r.speed) / 21);
-    const back = 12.5 + speedRatio * 3.2, height = 7 + speedRatio * 1.1;
+    const aspect = innerWidth / innerHeight;
+    const narrow = aspect < 1 ? 1 : aspect < 1.6 ? 0.45 : 0; // portrait / paysage étroit
+    const back = 12.5 + speedRatio * 3.2 + narrow * 6.5;
+    const height = 7 + speedRatio * 1.1 + narrow * 3.4;
     const desired = new THREE.Vector3(
       r.x - Math.sin(r.heading) * back, height, r.z - Math.cos(r.heading) * back);
     camPos.lerp(desired, 1 - Math.pow(0.0012, dt));
@@ -1279,7 +1458,7 @@ function frame() {
       r.x + Math.sin(r.heading) * (6 + speedRatio * 4), 1.25, r.z + Math.cos(r.heading) * (6 + speedRatio * 4));
     camTarget.lerp(desiredTarget, 1 - Math.pow(0.0004, dt));
     camera.lookAt(camTarget);
-    const targetFov = 58 + speedRatio * 11;
+    const targetFov = 58 + speedRatio * 11 + narrow * 13;
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 3.2);
       camera.updateProjectionMatrix();

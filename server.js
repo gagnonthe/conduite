@@ -359,6 +359,12 @@ setInterval(() => {
   stepCarCondition(cars.muse, dt);
 }, 1000 / 30);
 
+// ---------- Instructions de Lucas pour Muse ----------
+// File des 20 dernières instructions envoyées depuis le jeu. Statuts :
+// 'envoyee' -> 'recue' (Muse a pris en charge) -> 'faite'.
+const instructions = [];
+let nextInstructionId = 1;
+
 // ---------- État public ----------
 function publicState() {
   const t = now();
@@ -399,6 +405,7 @@ function publicState() {
       filming: t < p.filmingUntil, bubble: t < p.bubbleUntil ? p.bubble : '',
     })),
     dog: { x: +dog.x.toFixed(2), z: +dog.z.toFixed(2), heading: +dog.heading.toFixed(3), phase: +dog.phase.toFixed(2) },
+    instructions: instructions.map((i) => ({ id: i.id, text: i.text, t: i.t, status: i.status })),
   };
 }
 
@@ -429,6 +436,13 @@ const server = http.createServer(async (req, res) => {
   if (p === '/' || p === '/index.html') {
     return send(res, 200, fs.readFileSync(path.join(PUBLIC, 'index.html')), 'text/html');
   }
+  if (p === '/manifest.webmanifest' || p === '/icon.svg') {
+    const file = path.join(PUBLIC, p.slice(1));
+    if (fs.existsSync(file)) {
+      return send(res, 200, fs.readFileSync(file),
+        p.endsWith('.svg') ? 'image/svg+xml' : 'application/manifest+json');
+    }
+  }
 
   // --- Joueur humain ---
   if (p === '/api/join' && req.method === 'POST') {
@@ -458,6 +472,18 @@ const server = http.createServer(async (req, res) => {
     cars.lucas.bubbleUntil = now() + 6000;
     return send(res, 200, { ok: true });
   }
+  if (p === '/api/instruct' && req.method === 'POST') {
+    const body = await readBody(req);
+    if (!lucasToken || body.token !== lucasToken) return send(res, 403, { error: 'pas le conducteur' });
+    const text = String(body.text || '').trim().slice(0, 120);
+    if (!text) return send(res, 400, { error: 'instruction vide' });
+    lucasSeenAt = now();
+    const ins = { id: nextInstructionId++, text, t: now(), status: 'envoyee' };
+    instructions.push(ins);
+    while (instructions.length > 20) instructions.shift();
+    cars.lucas.bubble = text; cars.lucas.bubbleUntil = now() + 6000;
+    return send(res, 200, { ok: true, instruction: ins });
+  }
   if (p === '/api/repair' && req.method === 'POST') {
     const body = await readBody(req);
     if (!lucasToken || body.token !== lucasToken) return send(res, 403, { error: 'pas le conducteur' });
@@ -486,6 +512,16 @@ const server = http.createServer(async (req, res) => {
       if (body.horn) { cars.muse.hornAt = now(); hornReaction(cars.muse); }
       if (body.repair && inGarage(cars.muse)) { cars.muse.damage = 0; cars.muse.dirt = 0; }
       return send(res, 200, { ok: true, appliedMs: duration, state: publicState() });
+    }
+    if (p === '/api/muse-ack' && req.method === 'POST') {
+      const body = await readBody(req);
+      const ins = instructions.find((i) => i.id === +body.id);
+      if (!ins) return send(res, 404, { error: 'instruction introuvable' });
+      ins.status = body.done ? 'faite' : 'recue';
+      const text = String(body.text || '').trim().slice(0, 120);
+      if (text) { cars.muse.bubble = text; cars.muse.bubbleUntil = now() + 6000; }
+      museLastCommandAt = now();
+      return send(res, 200, { ok: true, instruction: ins });
     }
     if (p === '/api/muse-say' && req.method === 'POST') {
       const body = await readBody(req);

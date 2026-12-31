@@ -19,8 +19,15 @@ Lucas bouge.
 ## Lucas
 
 - Clavier : flèches ou ZQSD/WASD, `H` pour klaxonner.
-- iPad : boutons tactiles gauche/droite, Gaz, Frein, Klaxon.
-- Champ de texte en bas : bulle de dialogue au-dessus de sa voiture.
+- iPhone/iPad : gros boutons pouces multi-touch (direction à gauche,
+  Gaz/Frein/Klaxon à droite), HUD compact, caméra et qualité adaptées au
+  petit écran (dégradation automatique si les fps baissent). Paysage
+  recommandé sur iPhone ; ajoutable à l'écran d'accueil en plein écran
+  (manifest + icône servis depuis `public/`).
+- Panneau « Dis à Muse quoi faire » en bas au centre : champ libre +
+  boutons rapides (Suis-moi, Viens vers moi, Fais un tour, Arrête-toi,
+  Klaxonne). L'instruction s'affiche en bulle au-dessus de sa voiture et
+  son statut (envoyée / Muse a reçu / fait) reste visible dans le panneau.
 - Un seul conducteur humain : le premier connecté prend la voiture rouge,
   reconnexion automatique par jeton stocké dans le navigateur. Un second
   visiteur est spectateur (caméra toujours derrière Lucas).
@@ -35,6 +42,7 @@ sur les trois endpoints :
 | `/api/state` | GET | — | Positions, caps (rad et degrés), vitesses, bulles des deux voitures, bâtiments et plots |
 | `/api/muse-drive` | POST | `{steer:-1..1, throttle:-1..1, durationMs, horn?}` | Applique la commande pendant `durationMs` (50 à 5000 ms, défaut 800), puis retour au neutre. Renvoie l'état après application de la commande |
 | `/api/muse-say` | POST | `{text}` | Bulle de dialogue au-dessus de la voiture de Muse (6 s, 120 caractères max) |
+| `/api/muse-ack` | POST | `{id, text?, done?}` | Prend en charge l'instruction `id` : statut `recue`, ou `faite` si `done: true` ; `text` optionnel affiché en bulle de réponse de Muse |
 
 Convention de cap : `heading` en radians, vecteur avant
 `(sin(heading), cos(heading))` en (x, z). `steer` positif = tourner à droite
@@ -44,6 +52,13 @@ L'état expose aussi `accel` (m/s² lissée) et `steerAngle` (rad) par voiture.
 
 Boucle de conduite type pour Muse : lire `/api/state`, calculer le cap vers
 la cible, envoyer `/api/muse-drive` pour 600–1000 ms, relire l'état, ajuster.
+
+Instructions de Lucas : `POST /api/instruct {token, text}` (côté jeu)
+enregistre l'instruction et l'affiche en bulle au-dessus de sa voiture.
+`GET /api/state` expose `instructions: [{id, text, t, status}]` (20
+dernières, statuts `envoyee` / `recue` / `faite`). Muse accuse réception
+avec `POST /api/muse-ack {id, text: "J'arrive !"}` puis marque `done: true`
+quand c'est fait ; Lucas voit le statut évoluer dans le jeu.
 
 ## Technique
 
