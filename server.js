@@ -9,27 +9,63 @@ const MUSE_KEY = process.env.MUSE_DRIVE_KEY || '';
 const PUBLIC = path.join(__dirname, 'public');
 
 // ---------- Monde ----------
-const ARENA = 62; // demi-côté de l'arène (mètres)
-// Bâtiments : boîtes alignées {x,z,w,d,h,couleur}
-const BUILDINGS = [
-  { x: -34, z: -34, w: 18, d: 14, h: 10, color: '#e8b04b' },
-  { x: 34,  z: -36, w: 16, d: 16, h: 14, color: '#c9553e' },
-  { x: -36, z: 32,  w: 20, d: 12, h: 8,  color: '#4b7f9e' },
-  { x: 36,  z: 34,  w: 14, d: 18, h: 12, color: '#7a9e4b' },
-  { x: 0,   z: -44, w: 22, d: 10, h: 9,  color: '#d97b4f' },
-  { x: -46, z: -2,  w: 10, d: 20, h: 11, color: '#8e6bb5' },
-  { x: 46,  z: 0,   w: 10, d: 22, h: 9,  color: '#4b9e8e' },
-  { x: 2,   z: 46,  w: 24, d: 10, h: 13, color: '#c9a13e' },
-  { x: -18, z: -16, w: 8,  d: 8,  h: 6,  color: '#b5546e' },
-  { x: 20,  z: 18,  w: 8,  d: 8,  h: 7,  color: '#5e7fb5' },
-];
-// Plots : cercles {x,z}
+// Grande ville en grille : 240 m de côté, rues tous les 40 m dans les
+// deux sens (5 rues par sens, 25 carrefours), îlots bâtis entre les rues.
+const ARENA = 120; // demi-côté de l'arène (mètres)
+const ROAD_CENTERS = [-80, -40, 0, 40, 80];
+const ROAD_HALF = 7; // demi-largeur d'une rue
+const GARAGE = { x: -102, z: 102, w: 17, d: 13 };
+const FOUNTAIN = { x: 102, z: -102, r: 6.4 };
+// Bâtiments : boîtes alignées {x,z,w,d,h,couleur}, générés de façon
+// déterministe dans les îlots entre rues (jamais sur une rue, ni sur le
+// garage, la fontaine ou les points de départ).
+const BUILDINGS = (() => {
+  const palette = ['#e8b04b', '#c9553e', '#4b7f9e', '#7a9e4b', '#d97b4f',
+    '#8e6bb5', '#4b9e8e', '#c9a13e', '#b5546e', '#5e7fb5', '#a85f38', '#5d8a6b'];
+  let seed = 987654321;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const list = [];
+  // Centres d'îlots : entre les rues, plus la couronne extérieure.
+  const blockCenters = [-101, -60, -20, 20, 60, 101];
+  for (const bx of blockCenters) {
+    for (const bz of blockCenters) {
+      const outer = Math.abs(bx) > 90 || Math.abs(bz) > 90;
+      const count = outer ? 1 : 2; // îlots centraux plus denses
+      for (let i = 0; i < count; i++) {
+        const w = 8 + rnd() * 4.5, d = 8 + rnd() * 4.5;
+        const spread = outer ? 3 : 6.2;
+        const x = bx + (count === 1 ? 0 : (i === 0 ? -spread : spread)) + (rnd() - 0.5) * 2;
+        const z = bz + (count === 1 ? 0 : (i === 0 ? spread : -spread)) + (rnd() - 0.5) * 2;
+        // Jamais sur une rue (marge trottoir incluse).
+        if (ROAD_CENTERS.some((c) => Math.abs(x - c) < ROAD_HALF + w / 2 + 0.9)) continue;
+        if (ROAD_CENTERS.some((c) => Math.abs(z - c) < ROAD_HALF + d / 2 + 0.9)) continue;
+        // Ni sur le garage, la fontaine ou les départs des joueurs.
+        if (Math.abs(x - GARAGE.x) < GARAGE.w / 2 + w / 2 + 3 &&
+            Math.abs(z - GARAGE.z) < GARAGE.d / 2 + d / 2 + 3) continue;
+        if (Math.hypot(x - FOUNTAIN.x, z - FOUNTAIN.z) < FOUNTAIN.r + Math.max(w, d) / 2 + 3) continue;
+        if (list.some((b) => Math.abs(x - b.x) < (w + b.w) / 2 + 1.2 &&
+                             Math.abs(z - b.z) < (d + b.d) / 2 + 1.2)) continue;
+        const centerBoost = Math.max(0, 1 - Math.hypot(x, z) / 150);
+        list.push({
+          x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10,
+          w: Math.round(w), d: Math.round(d),
+          h: Math.round(7 + rnd() * 9 + centerBoost * 14),
+          color: palette[(rnd() * palette.length) | 0],
+        });
+      }
+    }
+  }
+  return list;
+})();
+// Plots : cercles {x,z} — slaloms et ronds-points de plots aux carrefours.
 const CONES = [];
-for (let i = -2; i <= 2; i++) CONES.push({ x: i * 6, z: -24 });
-for (let i = -2; i <= 2; i++) CONES.push({ x: -24, z: i * 6 + 14 });
-for (let i = 0; i < 8; i++) {
-  const a = (i / 8) * Math.PI * 2;
-  CONES.push({ x: Math.cos(a) * 14, z: Math.sin(a) * 14 });
+for (let i = -2; i <= 2; i++) CONES.push({ x: i * 6, z: -64 });
+for (let i = -2; i <= 2; i++) CONES.push({ x: -64, z: i * 6 + 44 });
+for (const [cx, cz] of [[40, 40], [-40, -40], [80, -40], [-80, 40]]) {
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    CONES.push({ x: cx + Math.cos(a) * 11, z: cz + Math.sin(a) * 11 });
+  }
 }
 
 // ---------- Voitures ----------
@@ -53,8 +89,6 @@ const cars = {
 const DAY_LENGTH_S = 240;
 const worldClock = { startedAt: Date.now(), startHour: 9.5 };
 const weather = { condition: 'clair', rain: 0, targetRain: 0, until: Date.now() + 55000 };
-const GARAGE = { x: -50, z: 50, w: 17, d: 13 };
-const FOUNTAIN = { x: 50, z: -50, r: 6.4 };
 function timeOfDay() {
   const elapsed = (Date.now() - worldClock.startedAt) / 1000;
   return (worldClock.startHour + elapsed / DAY_LENGTH_S * 24) % 24;
@@ -75,21 +109,24 @@ function stepWeather(dt) {
   if (weather.rain < 0.01 && weather.targetRain === 0) weather.rain = 0;
 }
 
-// Circulation PNJ : trajectoires sur les routes en croix, voie de droite,
+// Circulation PNJ : répartie sur tout le réseau en grille, voie de droite,
 // ralentissement si un véhicule est devant, demi-tour aux extrémités.
 const TRAFFIC_COLORS = ['#d9d4c5', '#3e6b8e', '#c98a2d', '#5d7a4a', '#8e4a5a', '#4a4e57', '#b5b0a1', '#2e5e63'];
 const traffic = [];
-for (let i = 0; i < 7; i++) {
+for (let i = 0; i < 14; i++) {
   const horizontal = i % 2 === 0;
   const dir = i % 4 < 2 ? 1 : -1;
   traffic.push({
     id: i, axis: horizontal ? 'x' : 'z', dir,
-    pos: -48 + i * 14, lane: dir > 0 ? 3.3 : -3.3,
+    road: ROAD_CENTERS[i % ROAD_CENTERS.length],
+    pos: -104 + ((i * 37) % 208), lane: dir > 0 ? 3.3 : -3.3,
     speed: 0, cruise: 6.5 + (i % 3) * 1.6,
     color: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length], hornAt: 0,
   });
 }
-function trafficXY(c) { return c.axis === 'x' ? { x: c.pos, z: c.lane } : { x: c.lane, z: c.pos }; }
+function trafficXY(c) {
+  return c.axis === 'x' ? { x: c.pos, z: c.road + c.lane } : { x: c.road + c.lane, z: c.pos };
+}
 function trafficHeading(c) {
   if (c.axis === 'x') return c.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
   return c.dir > 0 ? 0 : Math.PI;
@@ -110,8 +147,8 @@ function stepTraffic(dt) {
     }
     c.speed += clamp(desired - c.speed, -5.5 * dt, 2.6 * dt);
     c.pos += c.dir * c.speed * dt;
-    if (c.pos > 56 || c.pos < -56) { // demi-tour au bout, changement de voie
-      c.pos = clamp(c.pos, -56, 56);
+    if (c.pos > ARENA - 6 || c.pos < -(ARENA - 6)) { // demi-tour au bout, changement de voie
+      c.pos = clamp(c.pos, -(ARENA - 6), ARENA - 6);
       c.dir *= -1;
       c.lane = c.dir > 0 ? 3.3 : -3.3;
       c.speed = Math.min(c.speed, 2);
@@ -135,29 +172,37 @@ function stepTraffic(dt) {
 // voiture approche vite, téléphone sorti si Lucas klaxonne près d'eux.
 const PED_COLORS = ['#c9553e', '#3e6b8e', '#e8b04b', '#5d7a4a', '#8e6bb5', '#d97b4f', '#4b9e8e', '#b5546e'];
 function pedRoute(i) {
+  // Boucles de trottoir autour des îlots (décalage 8,2 m du centre des
+  // rues) + traversées de carrefours aux passages piétons.
+  const S = 8.2;
+  const aroundBlock = (x0, x1, z0, z1) => [
+    [x0 + S, z0 + S], [x1 - S, z0 + S], [x1 - S, z1 - S], [x0 + S, z1 - S],
+  ];
+  const crossing = (cx, cz) => [
+    [cx - 9.6, cz + 3.8], [cx + 9.6, cz + 3.8], [cx + 9.6, cz - 3.8], [cx - 9.6, cz - 3.8],
+  ];
   const routes = [
-    [[-20, 8.2], [20, 8.2], [20, -8.2], [-20, -8.2]],
-    [[8.2, -24], [8.2, 24], [-8.2, 24], [-8.2, -24]],
-    [[-9.6, 3.8], [9.6, 3.8], [9.6, -3.8], [-9.6, -3.8]],       // traverse le carrefour
-    [[3.8, -9.6], [3.8, 9.6], [-3.8, 9.6], [-3.8, -9.6]],
-    [[-38, 8.2], [-14, 8.2], [-14, -8.2], [-38, -8.2]],
-    [[14, 8.2], [40, 8.2], [40, -8.2], [14, -8.2]],
-    [[8.2, 16], [8.2, 42], [-8.2, 42], [-8.2, 16]],
-    [[-8.2, -16], [-8.2, -42], [8.2, -42], [8.2, -16]],
+    aroundBlock(0, 40, 0, 40), aroundBlock(-40, 0, -40, 0),
+    aroundBlock(-40, 0, 0, 40), aroundBlock(0, 40, -40, 0),
+    crossing(0, 0), crossing(40, -40),
+    aroundBlock(40, 80, 0, 40), aroundBlock(-80, -40, -40, 0),
+    aroundBlock(0, 40, 40, 80), aroundBlock(-40, 0, -80, -40),
+    crossing(-40, 40), crossing(80, 0),
+    aroundBlock(40, 80, -80, -40), aroundBlock(-80, -40, 40, 80),
   ];
   return routes[i % routes.length];
 }
 const pedestrians = [];
-for (let i = 0; i < 8; i++) {
+for (let i = 0; i < 14; i++) {
   const route = pedRoute(i);
   pedestrians.push({
     id: i, x: route[0][0], z: route[0][1], heading: 0, route, wp: 1,
-    speed: 1.05 + (i % 3) * 0.22, phase: i * 1.7, color: PED_COLORS[i],
+    speed: 1.05 + (i % 3) * 0.22, phase: i * 1.7, color: PED_COLORS[i % PED_COLORS.length],
     filmingUntil: 0, bubble: '', bubbleUntil: 0, fleeX: 0, fleeZ: 0,
   });
 }
-const dog = { x: -26, z: 8.2, heading: Math.PI / 2, wp: 1, phase: 0,
-  route: [[-26, 8.2], [6, 8.2], [6, -8.2], [-26, -8.2]] };
+const dog = { x: -31.8, z: 8.2, heading: Math.PI / 2, wp: 1, phase: 0,
+  route: [[-31.8, 8.2], [-8.2, 8.2], [-8.2, 31.8], [-31.8, 31.8]] };
 function stepPedestrians(dt) {
   const t = Date.now();
   for (const p of pedestrians) {

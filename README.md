@@ -1,8 +1,13 @@
 # Conduite libre — Lucas & Muse
 
 Jeu de conduite 3D en ligne, sans course : Lucas (voiture rouge) et Muse
-(voiture bleu nuit) roulent librement dans la même arène urbaine, se croisent,
-se suivent, klaxonnent et se parlent en bulles au-dessus des voitures.
+(voiture bleu nuit) roulent librement dans la même ville en grille de
+240 m de côté (5 rues par sens, 25 carrefours, circulation et piétons
+répartis sur tout le réseau), se croisent, se suivent, klaxonnent et se
+parlent en bulles au-dessus des voitures. Un grand panneau « MUSE »
+(bleu nuit/orange, taille écran constante, halo et flèche au sol) marque
+la voiture de Muse pour la reconnaître de loin ; « LUCAS » en plus petit
+au-dessus de la rouge.
 
 ## Lancer
 
