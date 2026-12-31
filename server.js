@@ -801,12 +801,11 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/join' && req.method === 'POST') {
     const body = await readBody(req);
     const token = String(body.token || '');
-    if (!lucasToken || token === lucasToken || now() - lucasSeenAt > 8000) {
-      lucasToken = token || crypto.randomBytes(12).toString('hex');
-      lucasSeenAt = now();
-      return send(res, 200, { role: 'lucas', token: lucasToken });
-    }
-    return send(res, 200, { role: 'spectateur', token: null });
+    // Le dernier appareil qui rejoint prend le volant (évite qu'une vieille
+    // session navigateur bloque le téléphone de Lucas en mode spectateur).
+    lucasToken = token || crypto.randomBytes(12).toString('hex');
+    lucasSeenAt = now();
+    return send(res, 200, { role: 'lucas', token: lucasToken });
   }
   if (p === '/api/input' && req.method === 'POST') {
     const body = await readBody(req);
