@@ -56,18 +56,68 @@ sur les trois endpoints :
 | Endpoint | Méthode | Corps | Effet |
 | --- | --- | --- | --- |
 | `/api/state` | GET | — | Positions, caps (rad et degrés), vitesses, bulles des deux voitures, bâtiments et plots |
-| `/api/muse-drive` | POST | `{steer:-1..1, throttle:-1..1, durationMs, horn?}` | Applique la commande pendant `durationMs` (50 à 5000 ms, défaut 800), puis retour au neutre. Renvoie l'état après application de la commande |
+| `/api/muse-view` | GET | — | Vision étiquetée de Muse (voir ci-dessous) : résumé en français + scène structurée depuis sa voiture. N'existe que dans sa vision, rien ne change dans l'affichage de Lucas |
+| `/api/muse-drive` | POST | `{steer:-1..1, throttle:-1..1, durationMs, horn?, repair?}` ou consignes assistées `{targetHeadingDeg?, targetSpeedKmh?, durationMs}` ou `{stop:true}` | Applique la commande pendant `durationMs` (50 à 5000 ms, défaut 800 en direct, 1500 en assisté, 3000 pour stop), puis retour au neutre. Renvoie `mode`, `resume` (phrase de muse-view), `etat` résumé et l'état complet |
 | `/api/muse-say` | POST | `{text}` | Bulle de dialogue au-dessus de la voiture de Muse (6 s, 120 caractères max) |
 | `/api/muse-ack` | POST | `{id, text?, done?}` | Prend en charge l'instruction `id` : statut `recue`, ou `faite` si `done: true` ; `text` optionnel affiché en bulle de réponse de Muse |
 
 Convention de cap : `heading` en radians, vecteur avant
-`(sin(heading), cos(heading))` en (x, z). `steer` positif = tourner à droite
-en marche avant. `throttle` positif = accélérer, négatif = freiner/marche
-arrière. Vitesse max ≈ 21 m/s (76 km/h), marche arrière limitée à ~20 km/h.
+`(sin(heading), cos(heading))` en (x, z). En degrés : **0° = sud (+z),
+90° = est (+x), 180° = nord (-z), 270° = ouest (-x)**, comme la
+mini-carte (x à droite, z en bas). `steer` positif = tourner à gauche en
+marche avant (le cap augmente ; vérifié par Lucas le 31 décembre 2026),
+négatif = à droite. `throttle` positif = accélérer, négatif =
+freiner/marche arrière. Vitesse max ≈ 63 km/h, marche arrière ~16 km/h.
 L'état expose aussi `accel` (m/s² lissée) et `steerAngle` (rad) par voiture.
 
-Boucle de conduite type pour Muse : lire `/api/state`, calculer le cap vers
-la cible, envoyer `/api/muse-drive` pour 600–1000 ms, relire l'état, ajuster.
+### Vision étiquetée de Muse (`GET /api/muse-view`)
+
+Demandée par Lucas : « donner des légendes aux objets pour que tu
+comprennes ton environnement (que dans ta vision pas la mienne) ». Renvoie
+un JSON structuré + un champ `resume`, une phrase en français du type :
+« Tu es sur l'avenue des Lilas, cap nord (178°), à 24 km/h. Lucas est à
+45 m devant à droite (rue des Jardins, 12 km/h). Devant : boulangerie
+(bâtiment ocre, 14 m de haut) à 12 m. À gauche dégagé sur 38 m, à droite
+sur 61 m. Météo pluie, adhérence 0.75, 15 h 44. Dégâts 12 %, saleté 4 %. »
+
+Contenu : `moi` (position, cap en degrés + point cardinal, vitesse,
+dégâts, saleté, rue actuelle, carrefour le plus proche et sa distance),
+`lucas` (distance, relèvement relatif `secteur` + `angleRelatifDeg`
+positif = à gauche, vitesse, cap, rue), `degage` (distance libre devant /
+à gauche / à droite et l'obstacle qui bouche), `batimentsProches`,
+`circulationProche`, `pietonsProches` (avec `dansTrajectoire: true` si un
+piéton est dans le couloir devant), `plotsProches` — tous étiquetés avec
+distance et secteur —, `lieux` (garage, fontaine, chien), `meteo`
+(condition, pluie, adhérence, heure) et `instructionsEnAttente`.
+
+Noms de rues (grille -80/-40/0/40/80) : rues verticales (x constant)
+avenue des Pins (-80), rue des Écoles (-40), **avenue des Lilas (0)**,
+rue des Artisans (40), avenue du Stade (80) ; rues horizontales
+(z constant) **rue du Port (-80)**, rue des Marchands (-40), boulevard du
+Centre (0), rue des Jardins (40), avenue de la Gare (80). Les bâtiments
+ont un usage inventé déterministe (boulangerie, école, pharmacie…) et une
+couleur nommée ; ces étiquettes ne partent jamais dans l'état public.
+
+### Commandes assistées (`POST /api/muse-drive`)
+
+En plus du direct `steer`/`throttle` (inchangé), Muse peut donner une
+consigne que le serveur exécute pendant `durationMs` — assistance
+d'exécution seulement, la décision reste à Muse :
+
+- `{targetHeadingDeg: 180, targetSpeedKmh: 30, durationMs: 2000}` : tenir
+  ce cap (convention ci-dessus) et cette vitesse ; chaque consigne est
+  optionnelle (cap seul = gaz libre via `throttle`, vitesse seule =
+  direction libre via `steer`). Vitesse signée, bornée à [-16, 63] km/h.
+- `{stop: true}` : freinage jusqu'à l'arrêt complet.
+- Réponse enrichie : `mode` (`direct` / `assiste` / `stop`), `consigne`,
+  `resume` (phrase muse-view), `etat` {position, capDeg, cardinal,
+  vitesseKmh, rue, distanceLucasM, lucasSecteur, obstacleDevant, degats}
+  et `state` complet comme avant.
+
+Boucle de conduite type pour Muse : lire `/api/muse-view`, décider
+(éventuellement par les rues nommées plutôt qu'à vol d'oiseau), envoyer
+une consigne `targetHeadingDeg`/`targetSpeedKmh` pour 1–2 s, relire la
+vue, ajuster. `/api/state` reste là pour les coordonnées brutes.
 
 Instructions de Lucas : `POST /api/instruct {token, text}` (côté jeu)
 enregistre l'instruction et l'affiche en bulle au-dessus de sa voiture.

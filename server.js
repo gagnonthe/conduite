@@ -294,6 +294,10 @@ let lucasToken = null;
 let lucasSeenAt = 0;
 let museCommandUntil = 0;
 let museLastCommandAt = 0;
+// Assistance d'exécution pour Muse : tenir un cap et/ou une vitesse
+// pendant une durée. La décision reste à Muse, le serveur ne fait que
+// convertir la consigne en direction/gaz à chaque pas de physique.
+let museAssist = null; // {until, targetHeadingRad, targetSpeedKmh, stop}
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const now = () => Date.now();
@@ -397,7 +401,8 @@ function collideCars() {
 setInterval(() => {
   const dt = 1 / 30;
   if (now() - lucasSeenAt > 4000) { cars.lucas.throttle = 0; cars.lucas.steer = 0; }
-  if (now() > museCommandUntil) { cars.muse.throttle = 0; cars.muse.steer = 0; }
+  if (now() > museCommandUntil) { cars.muse.throttle = 0; cars.muse.steer = 0; museAssist = null; }
+  else if (museAssist) applyMuseAssist();
   stepWeather(dt);
   stepCar(cars.lucas, dt);
   stepCar(cars.muse, dt);
@@ -413,6 +418,205 @@ setInterval(() => {
 // 'envoyee' -> 'recue' (Muse a pris en charge) -> 'faite'.
 const instructions = [];
 let nextInstructionId = 1;
+
+// ---------- Vision étiquetée de Muse (que dans sa vision, pas celle de Lucas) ----------
+// Description sémantique de la scène depuis la voiture de Muse, pour
+// qu'un modèle de langage comprenne son environnement : rues nommées,
+// bâtiments étiquetés, relèvements relatifs, distances dégagées.
+// Convention : cap 0° = sud (+z), 90° = est (+x), 180° = nord (-z),
+// 270° = ouest (-x), comme la mini-carte (x à droite, z en bas).
+const STREET_NAMES_X = { '-80': 'avenue des Pins', '-40': 'rue des Écoles', '0': 'avenue des Lilas', '40': 'rue des Artisans', '80': 'avenue du Stade' };
+const STREET_NAMES_Z = { '-80': 'rue du Port', '-40': 'rue des Marchands', '0': 'boulevard du Centre', '40': 'rue des Jardins', '80': 'avenue de la Gare' };
+const BUILDING_USES = ['boulangerie', 'école', 'pharmacie', 'librairie', 'café', 'mairie annexe',
+  'gymnase', 'supérette', 'atelier de réparation', 'bibliothèque', 'restaurant', 'immeuble de bureaux',
+  'clinique', 'marché couvert', 'cinéma', 'hôtel', 'garage associatif', 'crèche'];
+const COLOR_NAMES = { '#e8b04b': 'ocre', '#c9553e': 'rouge brique', '#4b7f9e': 'bleu', '#7a9e4b': 'vert',
+  '#d97b4f': 'orange', '#8e6bb5': 'violet', '#4b9e8e': 'turquoise', '#c9a13e': 'jaune moutarde',
+  '#b5546e': 'rose foncé', '#5e7fb5': 'bleu clair', '#a85f38': 'brun', '#5d8a6b': 'vert sauge' };
+BUILDINGS.forEach((b, i) => {
+  b.label = `${BUILDING_USES[(i * 7 + 3) % BUILDING_USES.length]} (bâtiment ${COLOR_NAMES[b.color] || ''}, ${b.h} m de haut)`.replace('  ', ' ');
+});
+const normAngle = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+const headingDegOf = (h) => ((h * 180 / Math.PI) % 360 + 360) % 360;
+function cardinalOf(deg) {
+  const names = ['sud', 'sud-est', 'est', 'nord-est', 'nord', 'nord-ouest', 'ouest', 'sud-ouest'];
+  return names[Math.round(deg / 45) % 8];
+}
+function nearestRoad(v) {
+  let best = ROAD_CENTERS[0];
+  for (const c of ROAD_CENTERS) if (Math.abs(v - c) < Math.abs(v - best)) best = c;
+  return best;
+}
+function streetAt(x, z) {
+  const rx = nearestRoad(x), rz = nearestRoad(z);
+  const onX = Math.abs(x - rx) <= ROAD_HALF + 1.5;
+  const onZ = Math.abs(z - rz) <= ROAD_HALF + 1.5;
+  if (onX && onZ) return { nom: `carrefour ${STREET_NAMES_X[rx]} / ${STREET_NAMES_Z[rz]}`, rueVerticale: STREET_NAMES_X[rx], rueHorizontale: STREET_NAMES_Z[rz], carrefour: true };
+  if (onX) return { nom: STREET_NAMES_X[rx], rueVerticale: STREET_NAMES_X[rx], carrefour: false };
+  if (onZ) return { nom: STREET_NAMES_Z[rz], rueHorizontale: STREET_NAMES_Z[rz], carrefour: false };
+  return { nom: `hors rue, entre ${STREET_NAMES_X[rx]} et ${STREET_NAMES_Z[rz]}`, carrefour: false };
+}
+function relativeBearing(from, tx, tz) {
+  // Angle relatif en degrés : 0 = devant, positif = à gauche, négatif = à droite.
+  const dx = tx - from.x, dz = tz - from.z;
+  const dist = Math.hypot(dx, dz);
+  const diff = normAngle(Math.atan2(dx, dz) - from.heading) * 180 / Math.PI;
+  const a = Math.abs(diff);
+  const cote = diff > 0 ? 'gauche' : 'droite';
+  let secteur;
+  if (a <= 30) secteur = 'devant';
+  else if (a <= 75) secteur = `devant à ${cote}`;
+  else if (a <= 105) secteur = `à ${cote}`;
+  else if (a <= 150) secteur = `derrière à ${cote}`;
+  else secteur = 'derrière';
+  return { distanceM: +dist.toFixed(1), angleRelatifDeg: +diff.toFixed(0), secteur };
+}
+function clearDistance(from, headingRad, maxDist = 90) {
+  // Distance dégagée dans une direction avant obstacle (bâtiment, plot,
+  // voiture de Lucas, circulation, bord de l'arène).
+  const step = 0.5, r = 1.15;
+  const sx = Math.sin(headingRad), sz = Math.cos(headingRad);
+  for (let d = step; d <= maxDist; d += step) {
+    const x = from.x + sx * d, z = from.z + sz * d;
+    if (Math.abs(x) > ARENA - r || Math.abs(z) > ARENA - r) return { distanceM: +d.toFixed(1), obstacle: "bord de l'arène" };
+    for (const b of BUILDINGS) {
+      if (Math.abs(x - b.x) < b.w / 2 + r && Math.abs(z - b.z) < b.d / 2 + r) {
+        return { distanceM: +d.toFixed(1), obstacle: b.label };
+      }
+    }
+    for (const c of CONES) {
+      if (Math.hypot(x - c.x, z - c.z) < r + 0.35) return { distanceM: +d.toFixed(1), obstacle: 'plot de chantier' };
+    }
+    if (Math.hypot(x - cars.lucas.x, z - cars.lucas.z) < 2.3) {
+      return { distanceM: +d.toFixed(1), obstacle: 'voiture de Lucas' };
+    }
+    for (const c of traffic) {
+      const xy = trafficXY(c);
+      if (Math.hypot(x - xy.x, z - xy.z) < 2.35) return { distanceM: +d.toFixed(1), obstacle: 'voiture de circulation' };
+    }
+  }
+  return { distanceM: maxDist, obstacle: null };
+}
+function museView() {
+  const m = cars.muse, l = cars.lucas;
+  const capDeg = headingDegOf(m.heading);
+  const rue = streetAt(m.x, m.z);
+  const rx = nearestRoad(m.x), rz = nearestRoad(m.z);
+  const lucasRel = relativeBearing(m, l.x, l.z);
+  const devant = clearDistance(m, m.heading);
+  const gauche = clearDistance(m, m.heading + Math.PI / 2);
+  const droite = clearDistance(m, m.heading - Math.PI / 2);
+  const batiments = BUILDINGS
+    .map((b) => ({ label: b.label, ...relativeBearing(m, b.x, b.z) }))
+    .filter((b) => b.distanceM < 55)
+    .sort((a, b) => a.distanceM - b.distanceM)
+    .slice(0, 6);
+  const circulation = traffic
+    .map((c) => { const xy = trafficXY(c); return { label: 'voiture de circulation', vitesseKmh: Math.round(c.speed * 3.6), ...relativeBearing(m, xy.x, xy.z) }; })
+    .filter((c) => c.distanceM < 45)
+    .sort((a, b) => a.distanceM - b.distanceM)
+    .slice(0, 5);
+  const pietons = pedestrians
+    .map((p) => {
+      const rel = relativeBearing(m, p.x, p.z);
+      // Dans la trajectoire : devant, couloir latéral étroit.
+      const along = (p.x - m.x) * Math.sin(m.heading) + (p.z - m.z) * Math.cos(m.heading);
+      const lateral = Math.abs((p.x - m.x) * Math.cos(m.heading) - (p.z - m.z) * Math.sin(m.heading));
+      return { label: 'piéton', ...rel, dansTrajectoire: along > 0 && along < 22 && lateral < 2.6 };
+    })
+    .filter((p) => p.distanceM < 35)
+    .sort((a, b) => a.distanceM - b.distanceM)
+    .slice(0, 5);
+  const plots = CONES
+    .map((c) => ({ label: 'plot de chantier', ...relativeBearing(m, c.x, c.z) }))
+    .filter((c) => c.distanceM < 25)
+    .sort((a, b) => a.distanceM - b.distanceM)
+    .slice(0, 4);
+  const heure = timeOfDay();
+  const heureTxt = `${Math.floor(heure)} h ${String(Math.floor((heure % 1) * 60)).padStart(2, '0')}`;
+  const alertePieton = pietons.find((p) => p.dansTrajectoire);
+  const surRue = rue.carrefour ? `au ${rue.nom}`
+    : rue.nom.startsWith('hors') ? rue.nom
+    : rue.nom.startsWith('avenue') ? `sur l'${rue.nom}`
+    : rue.nom.startsWith('boulevard') ? `sur le ${rue.nom}`
+    : `sur la ${rue.nom}`;
+  const resume =
+    `Tu es ${surRue}, cap ${cardinalOf(capDeg)} (${Math.round(capDeg)}°), ` +
+    `à ${Math.round(Math.abs(m.speed) * 3.6)} km/h. Lucas est à ${Math.round(lucasRel.distanceM)} m ${lucasRel.secteur}` +
+    ` (${streetAt(l.x, l.z).nom}, ${Math.round(Math.abs(l.speed) * 3.6)} km/h). ` +
+    `Devant : ${devant.obstacle ? `${devant.obstacle} à ${Math.round(devant.distanceM)} m` : `dégagé sur ${Math.round(devant.distanceM)} m`}. ` +
+    `À gauche dégagé sur ${Math.round(gauche.distanceM)} m, à droite sur ${Math.round(droite.distanceM)} m. ` +
+    (alertePieton ? `Attention, piéton dans ta trajectoire à ${Math.round(alertePieton.distanceM)} m ! ` : '') +
+    `Météo ${weather.condition}, adhérence ${gripFactor().toFixed(2)}, ${heureTxt}. ` +
+    `Dégâts ${Math.round(m.damage || 0)} %, saleté ${Math.round(m.dirt || 0)} %.`;
+  return {
+    resume,
+    conventionCap: '0° = sud (+z), 90° = est (+x), 180° = nord (-z), 270° = ouest (-x) ; angleRelatifDeg positif = à gauche, négatif = à droite',
+    moi: {
+      position: { x: +m.x.toFixed(1), z: +m.z.toFixed(1) },
+      capDeg: +capDeg.toFixed(0), cardinal: cardinalOf(capDeg),
+      vitesseKmh: Math.round(m.speed * 3.6),
+      degats: Math.round(m.damage || 0), salete: Math.round(m.dirt || 0),
+      rue,
+      carrefourLePlusProche: {
+        rues: `${STREET_NAMES_X[rx]} / ${STREET_NAMES_Z[rz]}`,
+        distanceM: +Math.hypot(m.x - rx, m.z - rz).toFixed(1),
+        ...relativeBearing(m, rx, rz),
+      },
+      dansGarage: inGarage(m),
+    },
+    lucas: {
+      ...lucasRel,
+      vitesseKmh: Math.round(l.speed * 3.6),
+      capDeg: +headingDegOf(l.heading).toFixed(0),
+      cardinal: cardinalOf(headingDegOf(l.heading)),
+      rue: streetAt(l.x, l.z).nom,
+      connecte: now() - lucasSeenAt < 4000,
+    },
+    degage: { devant, gauche, droite },
+    batimentsProches: batiments,
+    circulationProche: circulation,
+    pietonsProches: pietons,
+    plotsProches: plots,
+    lieux: {
+      garage: { label: 'garage (réparation)', ...relativeBearing(m, GARAGE.x, GARAGE.z) },
+      fontaine: { label: 'fontaine', ...relativeBearing(m, FOUNTAIN.x, FOUNTAIN.z) },
+      chien: { label: 'chien sur le trottoir', ...relativeBearing(m, dog.x, dog.z) },
+    },
+    meteo: { condition: weather.condition, pluie: +weather.rain.toFixed(2), adherence: +gripFactor().toFixed(2), heure: heureTxt },
+    instructionsEnAttente: instructions.filter((i) => i.status === 'envoyee')
+      .map((i) => ({ id: i.id, text: i.text })),
+  };
+}
+function applyMuseAssist() {
+  const m = cars.muse, a = museAssist;
+  if (a.targetHeadingRad !== null && a.targetHeadingRad !== undefined) {
+    const diff = normAngle(a.targetHeadingRad - m.heading);
+    m.steer = clamp(diff * 1.9, -1, 1); // steer positif = gauche = cap qui augmente
+  }
+  if (a.stop) {
+    m.throttle = m.speed > 0.35 ? -1 : (m.speed < -0.35 ? 0.7 : 0);
+    if (Math.abs(m.speed) <= 0.35) { m.throttle = 0; museAssist = null; museCommandUntil = 0; }
+  } else if (a.targetSpeedKmh !== null && a.targetSpeedKmh !== undefined) {
+    const errKmh = a.targetSpeedKmh - m.speed * 3.6;
+    m.throttle = clamp(errKmh / 9, -1, 1);
+    if (Math.abs(errKmh) < 0.8) m.throttle = 0;
+  }
+}
+function museDriveSummary() {
+  const m = cars.muse, l = cars.lucas;
+  const capDeg = headingDegOf(m.heading);
+  return {
+    position: { x: +m.x.toFixed(1), z: +m.z.toFixed(1) },
+    capDeg: +capDeg.toFixed(0), cardinal: cardinalOf(capDeg),
+    vitesseKmh: Math.round(m.speed * 3.6),
+    rue: streetAt(m.x, m.z).nom,
+    distanceLucasM: +Math.hypot(l.x - m.x, l.z - m.z).toFixed(1),
+    lucasSecteur: relativeBearing(m, l.x, l.z).secteur,
+    obstacleDevant: clearDistance(m, m.heading),
+    degats: Math.round(m.damage || 0),
+  };
+}
 
 // ---------- État public ----------
 function publicState() {
@@ -432,7 +636,10 @@ function publicState() {
     repairing: !!c.repairing, inGarage: inGarage(c), splashAt: c.splashAt || 0,
   });
   return {
-    t, arena: ARENA, buildings: BUILDINGS, cones: CONES,
+    t, arena: ARENA,
+    // Les étiquettes des bâtiments sont pour la vision de Muse uniquement :
+    // elles ne partent pas dans l'état public affiché chez Lucas.
+    buildings: BUILDINGS.map(({ label, ...b }) => b), cones: CONES,
     cars: { lucas: fmt(cars.lucas), muse: fmt(cars.muse) },
     lucasConnected: t - lucasSeenAt < 4000,
     museLastCommandAt,
@@ -551,16 +758,40 @@ const server = http.createServer(async (req, res) => {
     if (!MUSE_KEY) return send(res, 503, { error: 'MUSE_DRIVE_KEY non configurée sur le serveur' });
     if (!museAuthorized(req)) return send(res, 401, { error: 'clé Muse manquante ou invalide' });
     if (p === '/api/state' && req.method === 'GET') return send(res, 200, publicState());
+    if (p === '/api/muse-view' && req.method === 'GET') return send(res, 200, museView());
     if (p === '/api/muse-drive' && req.method === 'POST') {
       const body = await readBody(req);
+      // Commandes rétrocompatibles : steer/throttle directs. Nouvelles
+      // consignes assistées : targetHeadingDeg et/ou targetSpeedKmh
+      // (tenus par le serveur pendant la durée), ou stop:true.
+      const hasHeading = body.targetHeadingDeg !== undefined && body.targetHeadingDeg !== null;
+      const hasSpeed = body.targetSpeedKmh !== undefined && body.targetSpeedKmh !== null;
+      const stop = body.stop === true;
       cars.muse.steer = clamp(+body.steer || 0, -1, 1);
       cars.muse.throttle = clamp(+body.throttle || 0, -1, 1);
-      const duration = clamp(+body.durationMs || 800, 50, 5000);
+      const duration = clamp(+body.durationMs || (stop ? 3000 : (hasHeading || hasSpeed) ? 1500 : 800), 50, 5000);
+      museAssist = (hasHeading || hasSpeed || stop) ? {
+        until: now() + duration,
+        targetHeadingRad: hasHeading ? (+body.targetHeadingDeg) * Math.PI / 180 : null,
+        targetSpeedKmh: hasSpeed ? clamp(+body.targetSpeedKmh, -16, 63) : null,
+        stop,
+      } : null;
+      if (museAssist) applyMuseAssist();
       museCommandUntil = now() + duration;
       museLastCommandAt = now();
       if (body.horn) { cars.muse.hornAt = now(); hornReaction(cars.muse); }
       if (body.repair && inGarage(cars.muse)) { cars.muse.damage = 0; cars.muse.dirt = 0; }
-      return send(res, 200, { ok: true, appliedMs: duration, state: publicState() });
+      const mode = stop ? 'stop' : (hasHeading || hasSpeed) ? 'assiste' : 'direct';
+      return send(res, 200, {
+        ok: true, appliedMs: duration, mode,
+        consigne: museAssist ? {
+          targetHeadingDeg: hasHeading ? +body.targetHeadingDeg : null,
+          targetSpeedKmh: museAssist.targetSpeedKmh, stop,
+        } : null,
+        resume: museView().resume,
+        etat: museDriveSummary(),
+        state: publicState(),
+      });
     }
     if (p === '/api/muse-ack' && req.method === 'POST') {
       const body = await readBody(req);
